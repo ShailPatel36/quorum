@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { big, COINS, day, month, usd, type Detail, type Facts, type Stock } from './data';
+import { big, COINS, match, month, usd, type Detail, type Facts, type Stock } from './data';
 import type { Source } from './wallet';
 
-const MARKS = ['M9 5c0 8 14 10 14 22M23 5c0 8-14 10-14 22M11 10h10M11 22h10', 'M6 21a10 10 0 0 1 20 0M11 21a5 5 0 0 1 10 0', 'M5 12c4-4 7-4 11 0s7 4 11 0M5 20c4-4 7-4 11 0s7 4 11 0',
-  'M16 5l9 5v11l-9 6-9-6V10zM16 16l9-6M16 16v11M16 16l-9-6', 'M4 23h24M9 23V10M23 23V10M4 18c3 0 5-8 5-8s2 7 7 7 7-7 7-7 2 8 5 8', 'M16 6v20M7 11l18 10M25 11L7 21', 'M7 25C7 13 14 7 26 7c0 12-6 18-18 18zM8 25l9-9', 'M16 5a11 11 0 1 0 11 11M16 11a5 5 0 1 0 5 5'];
-const TONES = ['#0f7a50', '#2459b8', '#c24a2a', '#7c3f8f', '#0e7a82', '#4d5661', '#9a5b0b', '#a83258'];
-/** A drawn mark for each company. Real logos can replace this once a logo service is connected. */
-export function Logo({ id, name, size = 46 }: { id: string; name: string; size?: number }) {
-  const coin = COINS.find(c => c.id === id);
-  const n = [...name.split(' ')[0]].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7);
+const TONES = ['#0f7a50', '#2459b8', '#b04224', '#7c3f8f', '#0e7a82', '#4d5661', '#9a5b0b', '#a83258'];
+/** The ticker on a colored tile. A drawn symbol would look like a real logo, and it isn't one. */
+export function Logo({ id, size = 46 }: { id: string; name?: string; size?: number }) {
+  const coin = COINS.find(c => c.id === id), n = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7), text = id.split('.')[0];
   return <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ background: coin?.color ?? TONES[n % 8], borderRadius: size * .28 }}>
-    {coin ? <text x="16" y="20.500" textAnchor="middle" fontSize="11.500" fontWeight="700" fill="#fff">{coin.short}</text>
-      : <path d={MARKS[(n >>> 5) % 8]} fill="none" stroke="#fff" strokeWidth="2.700" strokeLinecap="round" strokeLinejoin="round" />}
+    <text x="16" y="16.500" dominantBaseline="middle" textAnchor="middle" fontSize={[0, 15, 13.5, 11.5, 9.6, 8][Math.min(5, text.length)]} fontWeight="680" fill="#fff">{text}</text>
   </svg>;
+}
+
+/** Type a name or ticker and pick from the matches. A menu can't hold thousands of companies. */
+export function Picker({ stocks, id, pick }: { stocks: Stock[]; id: string; pick: (s: string) => void }) {
+  const now = stocks.find(s => s.symbol === id), [text, setText] = useState<string>(), [at, setAt] = useState(0), box = useId();
+  const open = text != null, list = open ? match(stocks, text).slice(0, 7) : [];
+  const take = (s?: Stock) => { setText(undefined); setAt(0); if (s && s.symbol !== id) pick(s.symbol); };
+  return <div className="picker"><label htmlFor={box}>Company</label>
+    <input id={box} role="combobox" aria-expanded={open} aria-controls={box + 'l'} aria-autocomplete="list" aria-activedescendant={open && list[at] ? box + at : undefined} autoComplete="off" placeholder="Name or ticker"
+      value={text ?? (now ? `${now.name} (${now.symbol})` : '')} onFocus={() => { setText(''); setAt(0); }} onBlur={() => setText(undefined)} onChange={e => { setText(e.target.value); setAt(0); }}
+      onKeyDown={e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) setText(''); else setAt(Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); } else if (e.key === 'Enter') { e.preventDefault(); if (open) take(list[at]); } else if (e.key === 'Escape') setText(undefined); }} />
+    {open && <ul id={box + 'l'} role="listbox" aria-label="Companies">{list.map((s, i) => <li key={s.symbol} id={box + i} role="option" aria-selected={i === at} onMouseDown={e => { e.preventDefault(); take(s); }}><Logo id={s.symbol} size={32} /><span><b>{s.name}</b><small>{s.symbol}</small></span></li>)}{!list.length && <li className="dim">No company matches that</li>}</ul>}</div>;
 }
 
 export function Spark({ line, up }: { line: number[]; up: boolean }) {
@@ -39,7 +47,7 @@ export function Fan({ stock, detail, h = 280 }: { stock: Stock; detail: Detail; 
     {!stock.wild && <polyline className="mid" fill="none" strokeWidth="2.200" strokeDasharray="3 5" points={`${X(k)},${Y(b)} ${X(k + 4)},${Y(m[1])} ${X(T)},${Y(s[1])}`} />}
     <line x1={X(k)} x2={X(k)} y1="0" y2={h - 30} stroke="currentColor" opacity=".35" /><circle className="dot" cx={X(k)} cy={Y(b)} r="6" />
     {!stock.wild && [2, 1, 0].map(i => <text key={i} x={X(T) + 9} y={Y(s[i]) + 5}>{usd(s[i], true)}</text>)}
-    <text x="0" y={h - 6}>{day(past[0][0])}</text><text x={X(k)} y={h - 6} textAnchor="middle">Now</text>{!stock.wild && <text x={X(T)} y={h - 6} textAnchor="middle">6 months</text>}
+    <text x="0" y={h - 6}>{new Date(past[0][0] + 'T12:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</text><text x={X(k)} y={h - 6} textAnchor="middle">Now</text>{!stock.wild && <text x={X(T)} y={h - 6} textAnchor="middle">6 months</text>}
   </svg>}</div>;
 }
 

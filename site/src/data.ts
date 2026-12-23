@@ -26,7 +26,7 @@ export type Paper = { ready: false } | { ready: true; halted: boolean; open: boo
 export type Answered = { text: string; checked: string[]; symbol: string | null; order: { side: 'buy' | 'sell'; amount: number; unit: 'shares' | 'dollars' } | null };
 export type Card = { method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
 export type State = {
-  sample: boolean; status: string; done: number; error: string; week: string | null; forecast: number; found: number;
+  sample: boolean; open?: boolean | null; quoted?: string | null; status: string; done: number; error: string; week: string | null; forecast: number; found: number;
   cards: Record<'1m' | '6m', Card>;
   chat?: boolean; paper?: boolean; public?: boolean;
   judge?: Partial<Record<'1m' | '6m', { saved: number; due: number; gain_pct: number | null }>>;
@@ -35,6 +35,7 @@ export type Hit = { id: string; title: string; text: string; kind: string; publi
 type Preview = { state: State; stocks: Stock[]; stock: Record<string, Detail>; news: Record<string, { items: Story[]; note: string }>; search: Record<string, Hit[]> };
 
 export const TRIES = ['competition', 'Item 1A', 'how much debt do they owe', 'is demand slowing'];
+export const ASKS = ['What are the main risks?', 'Who are its competitors?', 'How much debt does it have?', 'Is demand slowing?'];
 export let preview: Preview | null = null;
 
 async function ask<T>(path: string, method = 'GET', send?: unknown): Promise<T> {
@@ -74,15 +75,45 @@ export async function search(symbol: string, q: string, mode: string): Promise<H
   return (await ask<{ results: Hit[] }>('search?' + new URLSearchParams({ symbol, q, mode }))).results;
 }
 
-export type Coin = { id: string; name: string; short: string; price: number; color: string };
-// Round, made-up prices, so nobody takes them for live ones.
+export type Coin = { id: string; name: string; short: string; price: number; color: string; day?: number | null };
+// Round, made-up prices for the sample market. With real stocks they are replaced by live ones, or not shown at all.
 export const COINS: Coin[] = [
   { id: 'BTC', name: 'Bitcoin', short: 'BTC', price: 50000, color: '#b86a10' },
   { id: 'ETH', name: 'Ethereum', short: 'ETH', price: 2500, color: '#5160c4' },
   { id: 'SOL', name: 'Solana', short: 'SOL', price: 100, color: '#7b3fa6' },
 ];
 
-export const usd = (n: number, whole = false) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: whole ? 0 : 2, minimumFractionDigits: whole ? 0 : 2 });
+export let coinsLive = false;
+export async function getCoins(sample: boolean) {
+  if (sample) return;
+  try {
+    const got = await ask<Record<string, { price: number; day: number | null }>>('coins');
+    COINS.forEach(c => { if (got[c.id]) { c.price = got[c.id].price; c.day = got[c.id].day; } });
+    coinsLive = COINS.every(c => got[c.id]);
+  } catch { coinsLive = false; }
+}
+
+/** False when only a made-up price is known, so real mode never trades on it. */
+export const coinsReady = (sample: boolean) => sample || coinsLive;
+
+/** Companies that fit what was typed: the exact ticker first, then tickers, then names. */
+export function match(stocks: Stock[], text: string): Stock[] {
+  const t = text.trim().toLowerCase();
+  if (!t) return stocks;
+  const place = (s: Stock) => { const id = s.symbol.toLowerCase(), n = s.name.toLowerCase(); return id === t ? 0 : n.startsWith(t) ? 1 : id.startsWith(t) ? 2 : n.includes(' ' + t) ? 3 : n.includes(t) ? 4 : 9; };
+  return stocks.map(s => [place(s), s] as const).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+
+/** "10-K 2026-02-25, Item 1A Risk Factors" in plain words. */
+export function sourceName(title: string) {
+  const m = title.match(/^(10-K|10-Q|8-K) (\d{4}-\d\d-\d\d)(?:,\s*(?:Item\s*[\d.]+[A-C]?\s*)?([\s\S]*))?$/i);
+  if (!m) return title;
+  const part = m[3]?.replace(/\s+/g, ' ').trim(), name = part && part === part.toUpperCase() ? part[0] + part.slice(1).toLowerCase() : part;
+  return `${{ '10-K': 'Yearly report', '10-Q': 'Quarterly report', '8-K': 'Announcement' }[m[1].toUpperCase()]}, ${longDay(m[2])}${name ? ': ' + name : ''}`;
+}
+
+/** `whole` drops the cents, except on cheap stocks where the cents are the price. */
+export const usd = (n: number, round = false, whole = round && Math.abs(n) >= 10) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: whole ? 0 : 2, minimumFractionDigits: whole ? 0 : 2 });
 /** Takes billions, and picks the unit that reads best. */
 export const big = (b: number) => { const [n, u, d] = Math.abs(b) >= 1000 ? [b / 1000, 'T', 2] as const : Math.abs(b) >= 1 ? [b, 'B', 1] as const : [b * 1000, 'M', 0] as const; return '$' + n.toFixed(d) + u; };
 export const longDay = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

@@ -25,6 +25,11 @@ WILD = 3.0                     # a six-month range reaching past +300% is too wi
 OLDEST_QUOTE = 7 * 86400      # seconds; past this the last weekly close is the better price
 
 
+def brief(text, most=420):
+    """The start of a text, cut between words."""
+    return text if len(text) <= most else text[:most].rsplit(None, 1)[0].rstrip(" ,;:") + "…"
+
+
 class Engine:
     def __init__(self, settings, market=None, model=None):
         self.s = settings
@@ -34,6 +39,7 @@ class Engine:
         self.names, self.symbols, self.rows, self.cards, self.quotes = {}, [], {}, {}, {}
         self.weeks, self.closes, self.dollars = [], None, None
         self.docs, self.read_at, self.problems = {}, {}, {}
+        self.coin_prices, self.coins_at = {}, None
         self.index = HybridIndex(settings.embeddings)
         self.status, self.done, self.error, self.open, self.quoted = "Starting", 0.0, "", None, None
         self.lock = asyncio.Lock()
@@ -58,6 +64,8 @@ class Engine:
         names = await self.market.companies()
         symbols = sorted(names)
         self.status = "Reading years of prices"
+        if hasattr(self.market, "splits"):
+            await self.market.splits()
         kept = None if self.market.sample else await asyncio.to_thread(self._cached)
         if kept:
             symbols, got = kept
@@ -81,11 +89,23 @@ class Engine:
     def _stamp(self):
         return f"{date.today() - timedelta(days=date.today().weekday())}|{self.s.history_years}"   # new each week
 
+    def resized(self):
+        """Companies that split or merged their shares after the saved history was read, and what that did to the price."""
+        try:
+            read = date.fromtimestamp(self.cache.stat().st_mtime).isoformat()
+        except OSError:
+            return []
+        return sorted((s, change) for s, day, change in getattr(self.market, "split_list", ()) if read < day <= date.today().isoformat())
+
     def _cached(self):
         try:
             with np.load(self.cache, allow_pickle=False) as f:
                 if str(f["stamp"]) == self._stamp():
-                    return f["symbols"].tolist(), (f["weeks"].tolist(), f["closes"], f["dollars"])
+                    symbols, closes = f["symbols"].tolist(), f["closes"].copy()
+                    for s, change in self.resized():
+                        if s in symbols:
+                            closes[:, symbols.index(s)] *= change
+                    return symbols, (f["weeks"].tolist(), closes, f["dollars"])
         except (OSError, KeyError, ValueError):
             pass
         return None
@@ -112,15 +132,24 @@ class Engine:
         self.quotes = {s: q for s, q in {**self.quotes, **quotes}.items() if age(q["at"]) <= OLDEST_QUOTE}
         self.quoted = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    async def coins(self):
+        """Live coin prices, at most a minute old. The sample market has none."""
+        if self.market.sample:
+            return {}
+        now = datetime.now(timezone.utc)
+        if not self.coins_at or now - self.coins_at > timedelta(seconds=60):
+            self.coin_prices, self.coins_at = await self.market.coins(), now
+        return self.coin_prices
+
     async def run(self):
         """Keeps going while the app is open: prices each minute, forecasts each new week."""
         loaded = None
         while True:
             try:
                 monday = date.today() - timedelta(days=date.today().weekday())
-                if loaded != monday:
+                if loaded != (monday, self.resized()):
                     await self.load()
-                    loaded = monday
+                    loaded = monday, self.resized()
                 else:
                     await self.refresh_quotes()
                 self.error = ""
@@ -216,7 +245,7 @@ class Engine:
         """The feed for one company, newest first."""
         await self.read(symbol)
         tone = getattr(self.market, "tone", lambda title: None)
-        items = [dict(title=d.title, kind=d.kind, text=d.text[:420], published=d.published, url=d.url, tone=tone(d.title))
+        items = [dict(title=d.title, kind=d.kind, text=brief(d.text), published=d.published, url=d.url, tone=tone(d.title))
                  for d in self.docs[symbol]]
         return dict(items=sorted(items, key=lambda x: x["published"], reverse=True)[:40], note=self.problems[symbol])
 

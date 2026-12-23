@@ -15,8 +15,21 @@ from . import facts
 from .rag import Doc
 
 DATA, TRADING = "https://data.alpaca.markets", "https://paper-api.alpaca.markets"
-NOT_COMPANIES = re.compile(r"\b(ETFs?|ETN|ETP|Funds?|Warrants?|Units?|Rights?|Preferred|Notes?|Debentures?)\b"
-                           r"|ProShares|iShares|Direxion", re.I)
+NOT_COMPANIES = re.compile(r"\b(ETFs?|ETNs?|ETPs?|Funds?|Warrants?|Units?|Rights?|Preferred|Notes?|Debentures?)\b"
+                           r"|ProShares|iShares|Direxion|Invesco QQQ", re.I)
+COINS = ("BTC", "ETH", "SOL")
+SHARE_WORDS = re.compile(r"[\s,]*\(?\b(?:(?:American|Global) Deposit[ao]ry|ADS\b|(?:Exchangeable |Common )?Subordinate Voting Shares|New York Registry Shares|(?:Voting |Non-Voting |Subordinate |Limited |Registered )*"
+                         r"(?:Common|Ordinary|Capital) (?:Stock|Shares?|Units?))\b.*$", re.I | re.S)
+
+
+def clean_name(symbol, name):
+    """"Apple Inc. Common Stock" becomes "Apple Inc.". Share classes stay, because some companies list two."""
+    short = SHARE_WORDS.sub("", re.sub(r"\s*\((?:The|Delaware|DE|NEW)\)", "", name, flags=re.I)).strip(" ,-") or name
+    short, kind = re.match(r"(.*?)((?: Class [A-Z])?)$", short, re.S).groups()
+    if short.isupper() and len(short) > 5:
+        small = {"INC", "CO", "THE", "AND", "OF", "LTD", "PLC", "NEW", "OIL", "GAS", "ONE", "AIR", "FOR"}
+        short = re.sub(r"[A-Z][A-Z']*", lambda m: m[0].capitalize() if len(m[0]) > 3 and m[0] != symbol or m[0] in small else m[0], short)
+    return short + kind
 
 
 class PageText(HTMLParser):
@@ -74,6 +87,7 @@ class Alpaca:
         self.http = client or httpx.AsyncClient(timeout=40)
         self.headers = {"APCA-API-KEY-ID": settings.key, "APCA-API-SECRET-KEY": settings.secret}
         self.ciks, self.next_call, self.reports = None, 0.0, {}
+        self.split_list, self.splits_at = [], None
 
     async def _get(self, url, params=None, headers=None, gap=.32):
         for attempt in range(5):
@@ -99,7 +113,7 @@ class Alpaca:
 
     async def companies(self):
         rows = (await self._get(f"{TRADING}/v2/assets", {"status": "active", "asset_class": "us_equity"})).json()
-        return {a["symbol"]: a["name"] for a in rows
+        return {a["symbol"]: clean_name(a["symbol"], a["name"]) for a in rows
                 if a.get("tradable") and a.get("exchange") in ("NYSE", "NASDAQ", "AMEX")
                 and re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", a["symbol"])
                 and not NOT_COMPANIES.search(a.get("name") or "")}
@@ -134,15 +148,49 @@ class Alpaca:
 
     async def quotes(self, symbols):
         """The latest trade on the IEX exchange, which is what Alpaca's free plan covers."""
-        out, symbols = {}, list(symbols)
+        out, symbols, splits = {}, list(symbols), {}
+        for symbol, day, change in await self.splits():
+            splits.setdefault(symbol, []).append((day, change))
         for i in range(0, len(symbols), 300):
             r = (await self._get(f"{DATA}/v2/stocks/snapshots",
                                  {"symbols": ",".join(symbols[i:i + 300]), "feed": "iex"})).json()
             for symbol, s in (r.get("snapshots") or r).items():
                 trade, before = (s or {}).get("latestTrade"), (s or {}).get("prevDailyBar")
                 if trade and trade.get("p"):
-                    out[symbol] = dict(price=trade["p"], at=trade["t"],
-                                       day=trade["p"] / before["c"] - 1 if before and before.get("c") else None)
+                    close = before.get("c") if before else None
+                    for day, change in splits.get(symbol, ()) if close else ():
+                        if before["t"][:10] < day <= trade["t"][:10]:
+                            close *= change
+                    out[symbol] = dict(price=trade["p"], at=trade["t"], day=trade["p"] / close - 1 if close else None)
+        return out
+
+    async def splits(self):
+        """Share splits and merges of the last ten days, read once an hour: (symbol, first day, price change)."""
+        if self.splits_at is None or time.monotonic() - self.splits_at > 3600:
+            found, token = [], None
+            try:
+                while True:
+                    params = {"types": "forward_split,reverse_split", "limit": 1000, "end": date.today().isoformat(),
+                              "start": (date.today() - timedelta(days=10)).isoformat(), **({"page_token": token} if token else {})}
+                    page = (await self._get(f"{DATA}/v1/corporate-actions", params)).json()
+                    for kind in (page.get("corporate_actions") or {}).values():
+                        found += [(a["symbol"], a["ex_date"], a["old_rate"] / a["new_rate"]) for a in kind if a.get("new_rate") and a.get("old_rate")]
+                    token = page.get("next_page_token")
+                    if not token:
+                        break
+                self.split_list = found
+            except (httpx.HTTPError, RuntimeError):
+                pass            # prices matter more, so keep the last list and try again in an hour
+            self.splits_at = time.monotonic()
+        return self.split_list
+
+    async def coins(self):
+        r = (await self._get(f"{DATA}/v1beta3/crypto/us/snapshots", {"symbols": ",".join(f"{c}/USD" for c in COINS)})).json()
+        out = {}
+        for pair, s in (r.get("snapshots") or {}).items():
+            trade, before = s.get("latestTrade"), s.get("prevDailyBar")
+            if trade and trade.get("p"):
+                out[pair.split("/")[0]] = dict(price=trade["p"], at=trade["t"], day=trade["p"] / before["c"] - 1 if before and before.get("c") else None)
         return out
 
     async def is_open(self):

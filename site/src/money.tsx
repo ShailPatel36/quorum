@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { amount, COINS, day, pct, usd, type Stock } from './data';
+import { amount, COINS, coinsReady, day, pct, usd, type Stock } from './data';
 import { PaperAccount } from './paper';
 import { BankCard, Change, Dialog, Line, Logo, Seg } from './ui';
 import { DEMO_BANK, DEMO_CARDS, link, move, moveCheck, reset, trade, tradeCheck, unlink, useWallet } from './wallet';
@@ -51,14 +51,15 @@ function LinkBank({ close }: { close: () => void }) {
   </Dialog>;
 }
 
-export function Money({ stocks, paper }: { stocks: Stock[]; paper?: boolean }) {
+export function Money({ stocks, paper, sample }: { stocks: Stock[]; paper?: boolean; sample: boolean }) {
   const w = useWallet(), [open, setOpen] = useState<'' | 'bank' | 'card'>(''), [sure, setSure] = useState(false);
-  const rows = Object.entries(w.owned).map(([id, o]) => { const s = stocks.find(x => x.symbol === id), c = COINS.find(x => x.id === id), price = s?.price ?? c?.price; return price == null ? null : { id, name: s?.name ?? c!.name, href: s ? '#stock-' + id : '#crypto', qty: o.qty, value: o.qty * price, gain: o.qty * price - o.cost / 100, cost: o.cost / 100 }; }).filter(r => r != null).sort((a, b) => b.value - a.value);
+  const rows = Object.entries(w.owned).map(([id, o]) => { const s = stocks.find(x => x.symbol === id), c = COINS.find(x => x.id === id), live = s?.price ?? (coinsReady(sample) ? c?.price : undefined), price = live ?? o.cost / 100 / o.qty; return { id, live: live != null, name: s?.name ?? c?.name ?? id, href: s ? '#stock-' + id : c ? '#crypto' : '#stocks', qty: o.qty, value: o.qty * price, gain: o.qty * price - o.cost / 100, cost: o.cost / 100 }; }).sort((a, b) => b.value - a.value);
   const held = rows.reduce((a, r) => a + r.value, 0), total = held + w.cash / 100, gain = total - w.put / 100, missing = DEMO_CARDS.filter(c => !w.sources.some(s => s.id === c.id));
   return <div className="page with-side"><div>
-    <div className="totals"><div><p>Ready to use</p><h1 className="huge">{usd(w.cash / 100)}</h1></div><div><p>Invested</p><b>{usd(held)}</b></div><div><p>Total</p><b>{usd(total)}</b><Change v={gain / Math.max(1, total)} text={`${gain >= 0 ? '+' : '−'}${usd(Math.abs(gain))}`} /></div></div>
+    <h1>My money</h1><p className="lead">Pretend money, kept in this browser.{paper && ' Your Alpaca paper account is separate and listed further down.'}</p>
+    <div className="totals"><div><p>Total</p><strong className="huge">{usd(total)}</strong><Change v={gain / Math.max(1, total)} text={`${gain >= 0 ? '+' : '−'}${usd(Math.abs(gain))} since you started`} /></div><div><p>Ready to use</p><b>{usd(w.cash / 100)}</b></div><div><p>Invested</p><b>{usd(held)}</b></div></div>
     <button type="button" className="btn jump" onClick={() => document.getElementById('move')?.scrollIntoView()}>Add or withdraw</button>
-    <section><h2>What you own</h2>{rows.length ? <ul className="list">{rows.map(r => <li key={r.id}><Logo id={r.id} name={r.name} /><a href={r.href}><b>{r.name}</b><small>{amount(r.qty)} {COINS.some(c => c.id === r.id) ? 'coins' : 'shares'}</small></a><span className="end"><b>{usd(r.value)}</b><Change v={r.gain / r.cost} text={`${pct(r.gain / r.cost)}`} /></span></li>)}</ul> : <p className="empty">Nothing yet. <a href="#stocks">Find a stock</a> and buy a little with pretend money.</p>}</section>
+    <section><h2>What you own</h2>{rows.length ? <ul className="list">{rows.map(r => <li key={r.id}><Logo id={r.id} name={r.name} /><a href={r.href}><b>{r.name}</b><small>{amount(r.qty)} {COINS.some(c => c.id === r.id) ? 'coins' : 'shares'}</small></a><span className="end"><b>{usd(r.value)}</b>{r.live ? <Change v={r.gain / r.cost} text={`${pct(r.gain / r.cost)}`} /> : <small>What you paid. No price now.</small>}</span></li>)}</ul> : <p className="empty">Nothing yet. <a href="#stocks">Find a stock</a> and buy a little with pretend money.</p>}</section>
     {paper && <PaperAccount stocks={stocks} />}
     <section><h2>Cards and bank</h2><div className="cards">{w.sources.map(s => <div key={s.id}><BankCard s={s} /><button type="button" className="textbtn" onClick={() => unlink(s.id)}>Remove<span className="sr"> {s.name}</span></button></div>)}</div>
       <div className="row wrap">{!w.sources.some(s => s.kind === 'bank') && <button type="button" className="btn line-btn" onClick={() => setOpen('bank')}>Connect demo bank</button>}{missing.length > 0 && <button type="button" className="btn line-btn" onClick={() => setOpen('card')}>Add a demo card</button>}</div>

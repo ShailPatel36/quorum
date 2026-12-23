@@ -81,6 +81,13 @@ def create(engine):
     async def stocks():
         return engine.table()
 
+    @app.get("/api/coins")
+    async def coins():
+        try:
+            return await engine.coins()
+        except (httpx.HTTPError, RuntimeError):
+            raise HTTPException(502, "Coin prices could not be read just now")
+
     @app.get("/api/stock/{symbol}")
     async def stock(symbol: str):
         return await engine.stock(known(symbol))
