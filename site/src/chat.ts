@@ -55,8 +55,9 @@ export async function answer(q: string, stocks: Stock[], state: State, last?: St
     const a = d.analysts;
     return { text: `${a.buy} analysts say buy, ${a.hold} say hold and ${a.sell} say sell. ${a.average != null ? `Their average price guess is ${usd(a.average, true)}, against ${usd(stock.price)} now.` : ''}`.trim(), checked: ['Analyst views'], stock };
   }
-  if (/risk|bad|danger|wrong|bear|worr|against/.test(t) && d.bear) return { text: `The main worries: ${d.bear.map(b => b[0]).join(' ')} In a weak six months the price could fall to about ${usd(stock['6m'][0], true)}.`, checked: ['Company reports', 'News', 'Forecast'], stock };
+  if (/risk|bad|danger|wrong|bear|worr|against/.test(t) && d.bear) return { text: `The main worries: ${d.bear.map(b => b[0]).join(' ')} ${stock.wild ? 'Its price is also too unstable to forecast.' : `In a weak six months the price could fall to about ${usd(stock['6m'][0], true)}.`}`, checked: ['Company reports', 'News', 'Forecast'], stock };
   if (/good|bull|why buy|rise|for it/.test(t) && d.bull) return { text: `The best case: ${d.bull.map(b => b[0]).join(' ')}`, checked: ['Company reports', 'News'], stock };
+  if (stock.wild) return { text: `${stock.name} is at ${usd(stock.price)}. Its price is too unstable to forecast, so I have no odds for it.`, checked: ['Latest price', 'Forecast'], stock };
   const f = stock['6m'];
   return { text: `${stock.name} is at ${usd(stock.price)}${stock.day == null ? '' : `, ${pct(stock.day)} today`}. The model gives it a ${Math.round(f[3] * 100)}% chance of being higher in six months, with a likely range of ${usd(f[0], true)} to ${usd(f[2], true)}. It’s a forecast, not advice.`, checked: ['Latest price', 'Forecast'], stock };
 }

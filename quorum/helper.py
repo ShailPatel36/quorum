@@ -106,6 +106,9 @@ class Helper:
             elif what == "forecast":
                 last = float(e.closes[-1, e.symbols.index(symbol)])
                 price = e.quotes.get(symbol, {}).get("price", last)
+                if e.wild(symbol):
+                    out.append(("Forecast", f"{name} is at {money(price)}. Its price is too unstable to forecast, so the app gives no odds or range."))
+                    continue
                 proven = e.cards["6m"]["method"] == "model"
                 out.append(("Forecast", f"{name} is at {money(price)}. " + " ".join(
                     f"In {when} the model gives a {f['up']:.0%} chance of a higher price, a likely range of {money(last * (1 + f['low']))} "

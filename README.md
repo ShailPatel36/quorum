@@ -104,6 +104,9 @@ Company facts leave a figure empty when the SEC's data for it is old or incomple
 and price to earnings can be wrong until the next filing, because the share count is from before the split. Analyst
 views come from Finnhub. Profit against estimates is left out when Finnhub answers for another listing of the company.
 
+A stock whose six-month range would reach past +300% shows "Too unstable to forecast" instead of odds, and can't be used for a
+practice trade. Its forecasts are still saved and scored, so Track record isn't flattered.
+
 Known gaps: companies that have since failed are missing from the past data, which flatters the tests. Stocks with
 under a year of history, or very little trading, get no forecast.
 

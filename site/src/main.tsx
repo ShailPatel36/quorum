@@ -16,7 +16,7 @@ type Theme = '' | 'dark' | 'light';
 const saved = (): Theme => { try { return (localStorage.getItem('quorum-theme') as Theme) || ''; } catch { return ''; } };
 
 function Home({ stocks, state }: { stocks: Stock[]; state: State }) {
-  const top = stocks.filter((_, i) => i % 9 === 0).slice(0, 4);
+  const top = stocks.filter(s => !s.wild).filter((_, i) => i % 9 === 0).slice(0, 4);
   return <><section className="hero" onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--x', String((e.clientX - r.left) / r.width - .5)); }}><img src={cityDark} className="d" alt="" /><img src={cityLight} className="l" alt="" /><div className="veil" />
     <div className="hero-top"><h1>The whole market, with the facts</h1><div><p>Forecasts with odds, the case for and against, news and analyst views. Practise with pretend money first.</p><a className="btn big" href="#stocks">See the stocks</a></div></div>
     <div className="floats">{top.map(s => <a key={s.symbol} href={'#stock-' + s.symbol}><Logo id={s.symbol} name={s.name} size={44} /><span><b>{s.name}</b><small><Odds v={s['6m'][3]} /> odds of a rise</small></span></a>)}</div></section>

@@ -21,6 +21,7 @@ from .risk_agent import FACTOR, RiskAgent
 from .trading import Desk, Paper, age
 
 log = logging.getLogger("quorum")
+WILD = 3.0                     # a six-month range reaching past +300% is too wide to call a forecast
 OLDEST_QUOTE = 7 * 86400      # seconds; past this the last weekly close is the better price
 
 
@@ -184,7 +185,7 @@ class Engine:
             q, last = self.quotes.get(s, {}), float(self.closes[-1, col[s]])
             line = self.closes[-26:, col[s]]
             item = dict(symbol=s, name=self.names[s], line=[round(float(c), 2) for c in line if math.isfinite(c)],
-                        sector=getattr(self.market, "kind", {}).get(s), price=round(q.get("price", last), 2), day=q.get("day"), base=round(last, 2))
+                        sector=getattr(self.market, "kind", {}).get(s), price=round(q.get("price", last), 2), day=q.get("day"), base=round(last, 2), wild=self.wild(s))
             for h, f in r.items():
                 item[h] = [round(last * (1 + f["low"]), 2), round(last * (1 + f["mid"]), 2),
                            round(last * (1 + f["high"]), 2), round(f["up"], 3), round(f["score"], 4)]
@@ -253,8 +254,17 @@ class Engine:
         await self.cases.run(symbol, self.names[symbol])
         return self.agents(symbol)
 
+    def wild(self, symbol):
+        """True if the price swings so much that the range says nothing. The forecast is still saved and scored."""
+        return self.rows[symbol]["6m"]["high"] > WILD
+
+    def _steady(self, symbol):
+        if self.wild(symbol):
+            raise ModelProblem("This stock is too unstable to forecast, so there are no odds to judge or trade on")
+
     async def judge_cases(self, symbol):
         """Runs the judge agent. It nudges the model's odds, which are kept as they were."""
+        self._steady(symbol)
         odds = {h: f["up"] for h, f in self.rows[symbol].items()}
         await self.judge.run(symbol, self.names[symbol], lambda: self.cases.latest(symbol)["run"], self.weeks[-1], odds)
         return self.agents(symbol)
@@ -266,6 +276,7 @@ class Engine:
 
     async def plan(self, symbol):
         """A practice trade built by ordinary code from the judge's odds and the risk agent's size. Sends nothing."""
+        self._steady(symbol)
         run = self.agents(symbol)["run"]
         if not run or not run.get("verdict") or not run.get("risk"):
             raise ModelProblem("A practice trade needs the judge and the risk agent first")

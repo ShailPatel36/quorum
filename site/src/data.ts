@@ -2,7 +2,7 @@
 export type Forecast = [low: number, mid: number, high: number, up: number, score: number];
 export type Stock = {
   symbol: string; name: string; price: number; day: number | null; base: number; line: number[]; sector: string | null;
-  '1m': Forecast; '6m': Forecast; traded: number;
+  '1m': Forecast; '6m': Forecast; traded: number; wild?: boolean;
 };
 export type Reason = [text: string, source: string];
 export type Facts = {

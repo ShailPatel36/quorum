@@ -28,18 +28,18 @@ export function useWidth() {
 }
 
 export function Fan({ stock, detail, h = 280 }: { stock: Stock; detail: Detail; h?: number }) {
-  const [ref, w] = useWidth(), past = detail.history.slice(w < 520 ? -34 : -70), k = past.length - 1, T = k + 26, pw = w - 66;
-  const all = [...past.map(p => p[1]), stock['6m'][0], stock['6m'][2]], lo = Math.min(...all), hi = Math.max(...all);
+  const [ref, w] = useWidth(), past = detail.history.slice(w < 520 ? -34 : -70), k = past.length - 1, T = stock.wild ? k : k + 26, pw = w - 66;
+  const all = [...past.map(p => p[1]), ...(stock.wild ? [] : [stock['6m'][0], stock['6m'][2]])], lo = Math.min(...all), hi = Math.max(...all);
   const X = (i: number) => i / T * pw, Y = (v: number) => 10 + (hi - v) / (hi - lo) * (h - 48), b = stock.base, m = stock['1m'], s = stock['6m'];
   const band = (q: number) => { const at = (f: number[], i: 0 | 2) => f[1] + (f[i] - f[1]) * q; return `${X(k)},${Y(b)} ${X(k + 4)},${Y(at(m, 2))} ${X(T)},${Y(at(s, 2))} ${X(T)},${Y(at(s, 0))} ${X(k + 4)},${Y(at(m, 0))}`; };
-  return <div ref={ref} style={{ height: h }}>{w > 0 && <svg width={w} height={h} role="img" fontSize="13.500" fill="currentColor" aria-label={`${stock.name}: past price, then a six-month range of ${usd(s[0], true)} to ${usd(s[2], true)}`}>
+  return <div ref={ref} style={{ height: h }}>{w > 0 && <svg width={w} height={h} role="img" fontSize="13.500" fill="currentColor" aria-label={`${stock.name}: past price${stock.wild ? '' : `, then a six-month range of ${usd(s[0], true)} to ${usd(s[2], true)}`}`}>
     {[.2, .4, .6, .8].map(q => <line key={q} x1="0" x2={pw} y1={10 + q * (h - 48)} y2={10 + q * (h - 48)} stroke="currentColor" opacity=".12" />)}
-    <polygon className="fan" points={band(1)} /><polygon className="fan" points={band(.5)} />
+    {!stock.wild && <><polygon className="fan" points={band(1)} /><polygon className="fan" points={band(.5)} /></>}
     <polyline fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinejoin="round" points={past.map((p, i) => `${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')} />
-    <polyline className="mid" fill="none" strokeWidth="2.200" strokeDasharray="3 5" points={`${X(k)},${Y(b)} ${X(k + 4)},${Y(m[1])} ${X(T)},${Y(s[1])}`} />
+    {!stock.wild && <polyline className="mid" fill="none" strokeWidth="2.200" strokeDasharray="3 5" points={`${X(k)},${Y(b)} ${X(k + 4)},${Y(m[1])} ${X(T)},${Y(s[1])}`} />}
     <line x1={X(k)} x2={X(k)} y1="0" y2={h - 30} stroke="currentColor" opacity=".35" /><circle className="dot" cx={X(k)} cy={Y(b)} r="6" />
-    {[2, 1, 0].map(i => <text key={i} x={X(T) + 9} y={Y(s[i]) + 5}>{usd(s[i], true)}</text>)}
-    <text x="0" y={h - 6}>{day(past[0][0])}</text><text x={X(k)} y={h - 6} textAnchor="middle">Now</text><text x={X(T)} y={h - 6} textAnchor="middle">6 months</text>
+    {!stock.wild && [2, 1, 0].map(i => <text key={i} x={X(T) + 9} y={Y(s[i]) + 5}>{usd(s[i], true)}</text>)}
+    <text x="0" y={h - 6}>{day(past[0][0])}</text><text x={X(k)} y={h - 6} textAnchor="middle">Now</text>{!stock.wild && <text x={X(T)} y={h - 6} textAnchor="middle">6 months</text>}
   </svg>}</div>;
 }
 
