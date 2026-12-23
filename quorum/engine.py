@@ -17,9 +17,10 @@ from .market import Alpaca, Sample
 from .rag import HybridIndex
 from .research import Researcher
 from .risk_agent import FACTOR, RiskAgent
-from .trading import Desk, Paper
+from .trading import Desk, Paper, age
 
 log = logging.getLogger("quorum")
+OLDEST_QUOTE = 7 * 86400      # seconds; past this the last weekly close is the better price
 
 
 class Engine:
@@ -104,7 +105,8 @@ class Engine:
     async def refresh_quotes(self):
         quotes = await self.market.quotes(self.rows)
         self.open = await self.market.is_open()
-        self.quotes.update(quotes)
+        # Some stocks almost never trade on IEX, so their latest trade there can be years old.
+        self.quotes = {s: q for s, q in {**self.quotes, **quotes}.items() if age(q["at"]) <= OLDEST_QUOTE}
         self.quoted = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     async def run(self):
