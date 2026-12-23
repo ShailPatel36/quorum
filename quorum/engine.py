@@ -1,0 +1,281 @@
+"""Loads the market, forecasts every stock, keeps the search index and scores past forecasts."""
+import asyncio
+import hashlib
+import logging
+import math
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+
+import numpy as np
+
+from . import forecast
+from .cases import Cases
+from .gemini import Gemini, ModelProblem
+from .helper import Helper
+from .judge import Judge
+from .market import Alpaca, Sample
+from .rag import HybridIndex
+from .research import Researcher
+from .risk_agent import FACTOR, RiskAgent
+from .trading import Desk, Paper
+
+log = logging.getLogger("quorum")
+
+
+class Engine:
+    def __init__(self, settings, market=None, model=None):
+        self.s = settings
+        self.market = market or (Sample() if settings.sample else Alpaca(settings))
+        self.floor = settings.min_weekly_dollars
+        self.names, self.symbols, self.rows, self.cards, self.quotes = {}, [], {}, {}, {}
+        self.weeks, self.closes, self.dollars = [], None, None
+        self.docs, self.read_at, self.problems = {}, {}, {}
+        self.index = HybridIndex(settings.embeddings)
+        self.status, self.done, self.error, self.open, self.quoted = "Starting", 0.0, "", None, None
+        self.lock = asyncio.Lock()
+        settings.data.mkdir(exist_ok=True)
+        name = "sample" if self.market.sample else "market"
+        self.cache = settings.data / f"{name}.npz"
+        self.db = sqlite3.connect(settings.data / f"{name}.db", isolation_level=None, check_same_thread=False)
+        self.db.execute("CREATE TABLE IF NOT EXISTS forecasts(week TEXT, symbol TEXT, horizon TEXT, low REAL, mid REAL, "
+                        "high REAL, up REAL, method TEXT, PRIMARY KEY(week, symbol, horizon))")
+        chat = model
+        if model is None and settings.gemini_key:
+            model = Gemini(settings.gemini_key, settings.gemini_model)
+            chat = Gemini(settings.gemini_key, settings.chat_model, patience=15)      # then the built-in helper answers
+        self.researcher = Researcher(model, self.db, settings.research_per_day)
+        self.cases, self.judge, self.risk = Cases(self.researcher), Judge(self.researcher), RiskAgent(self.researcher)
+        self.helper = Helper(self, self.researcher, chat)
+        self.desk = Desk(self.db, settings.limits, None if settings.sample else Paper(settings), self.market.quotes)
+
+    # Loading -----------------------------------------------------------------------------------
+    async def load(self):
+        self.status, self.done, self.error = "Finding every US company", 0.0, ""
+        names = await self.market.companies()
+        symbols = sorted(names)
+        self.status = "Reading years of prices"
+        kept = None if self.market.sample else await asyncio.to_thread(self._cached)
+        if kept:
+            symbols, got = kept
+        else:
+            start = date.today() - timedelta(days=int(365.25 * self.s.history_years))
+            got = await self.market.history(symbols, start, lambda d: setattr(self, "done", d * .8))
+            if not self.market.sample and len(got[0]):
+                await asyncio.to_thread(self._save, symbols, got)
+        weeks, closes, dollars = got
+        if len(weeks) < 80:
+            raise RuntimeError("Not enough price history came back to make forecasts")
+        self.status = "Testing the forecasts against the past"
+        rows, cards = await asyncio.to_thread(self._forecast, symbols, closes, dollars)
+        rows = {s: r for s, r in rows.items() if s in names}      # drops companies that have stopped trading
+        self.names, self.symbols, self.weeks, self.closes, self.dollars = names, symbols, weeks, closes, dollars
+        self.rows, self.cards = rows, cards
+        self._remember()
+        await self.refresh_quotes()
+        self.status, self.done = "Ready", 1.0
+
+    def _stamp(self):
+        return f"{date.today() - timedelta(days=date.today().weekday())}|{self.s.history_years}"   # new each week
+
+    def _cached(self):
+        try:
+            with np.load(self.cache, allow_pickle=False) as f:
+                if str(f["stamp"]) == self._stamp():
+                    return f["symbols"].tolist(), (f["weeks"].tolist(), f["closes"], f["dollars"])
+        except (OSError, KeyError, ValueError):
+            pass
+        return None
+
+    def _save(self, symbols, got):
+        np.savez_compressed(self.cache, stamp=self._stamp(), symbols=np.array(symbols), weeks=np.array(got[0]),
+                            closes=got[1], dollars=got[2])
+
+    def _forecast(self, symbols, closes, dollars):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logs = np.log(closes)
+        rows, cards = {}, {}
+        for h, weeks in forecast.HORIZONS.items():
+            fit, card = forecast.train(logs, dollars, weeks, self.floor)
+            cards[h] = card
+            for c, f in forecast.predict(fit, card["method"], logs, dollars, weeks, self.floor).items():
+                rows.setdefault(symbols[c], {})[h] = f
+        return {s: r for s, r in rows.items() if len(r) == len(forecast.HORIZONS)}, cards
+
+    async def refresh_quotes(self):
+        quotes = await self.market.quotes(self.rows)
+        self.open = await self.market.is_open()
+        self.quotes.update(quotes)
+        self.quoted = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    async def run(self):
+        """Keeps going while the app is open: prices each minute, forecasts each new week."""
+        loaded = None
+        while True:
+            try:
+                monday = date.today() - timedelta(days=date.today().weekday())
+                if loaded != monday:
+                    await self.load()
+                    loaded = monday
+                else:
+                    await self.refresh_quotes()
+                self.error = ""
+            except Exception as e:      # shown on the page; the next round tries again
+                log.exception("Update failed")
+                self.error = str(e) if isinstance(e, RuntimeError) else "The market data could not be updated"
+            await asyncio.sleep(60)
+
+    # Live scorecard ----------------------------------------------------------------------------
+    def _remember(self):
+        week = self.weeks[-1]
+        self.db.execute("BEGIN")
+        self.db.executemany("INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?,?)", [
+            (week, s, h, f["low"], f["mid"], f["high"], f["up"], self.cards[h]["method"])
+            for s, r in self.rows.items() for h, f in r.items()])
+        self.db.execute("COMMIT")
+
+    def live_score(self):
+        """How forecasts saved by this app turned out, measured on adjusted prices so splits do not matter."""
+        out, at, col = {}, {w: i for i, w in enumerate(self.weeks)}, {s: i for i, s in enumerate(self.symbols)}
+        for h, weeks in forecast.HORIZONS.items():
+            saved, inside, due = 0, 0, 0
+            for week, symbol, low, high in self.db.execute(
+                    "SELECT week,symbol,low,high FROM forecasts WHERE horizon=?", (h,)):
+                saved += 1
+                i, c = at.get(week), col.get(symbol)
+                if i is None or c is None or i + weeks >= len(self.weeks):
+                    continue
+                change = float(self.closes[i + weeks, c] / self.closes[i, c] - 1)
+                if math.isfinite(change):
+                    due += 1
+                    inside += low <= change <= high
+            out[h] = dict(saved=saved, due=due, inside_pct=round(inside / due * 100, 1) if due else None)
+        return out
+
+    def outcome(self, week, symbol, horizon):
+        """1 if the price was higher when the forecast's date arrived, 0 if not, None if it's too soon."""
+        if week not in self.weeks or symbol not in self.symbols:
+            return None
+        i, c = self.weeks.index(week), self.symbols.index(symbol)
+        end = i + forecast.HORIZONS[horizon]
+        if end >= len(self.weeks):
+            return None
+        change = float(self.closes[end, c] / self.closes[i, c])
+        return int(change > 1) if math.isfinite(change) else None
+
+    def judge_score(self):
+        return self.judge.score(self.outcome)
+
+    # What the pages show ------------------------------------------------------------------------
+    def state(self):
+        return dict(sample=self.market.sample, status=self.status, done=round(self.done, 3), error=self.error,
+                    open=self.open, quoted=self.quoted, week=self.weeks[-1] if self.weeks else None,
+                    found=len(self.names), forecast=len(self.rows), cards=self.cards,
+                    live=self.live_score() if self.rows else {}, judge=self.judge_score() if self.rows else {}, filings=self.market.sample or bool(self.s.sec_contact),
+                    chat=self.helper.model is not None, paper=self.desk.broker is not None, public=self.s.public)
+
+    def table(self):
+        col = {s: i for i, s in enumerate(self.symbols)}
+        out = []
+        for s, r in self.rows.items():
+            q, last = self.quotes.get(s, {}), float(self.closes[-1, col[s]])
+            line = self.closes[-26:, col[s]]
+            item = dict(symbol=s, name=self.names[s], line=[round(float(c), 2) for c in line if math.isfinite(c)],
+                        sector=getattr(self.market, "kind", {}).get(s), price=round(q.get("price", last), 2), day=q.get("day"), base=round(last, 2))
+            for h, f in r.items():
+                item[h] = [round(last * (1 + f["low"]), 2), round(last * (1 + f["mid"]), 2),
+                           round(last * (1 + f["high"]), 2), round(f["up"], 3), round(f["score"], 4)]
+            out.append(item)
+            item["traded"] = float(np.nanmedian(self.dollars[-13:, col[s]]))
+        # With no proven opinion on single stocks, list the most traded first instead of a made-up ranking.
+        opinion = self.cards["1m"]["method"] == "model"
+        return sorted(out, key=lambda x: -x["1m"][4] if opinion else -x["traded"])
+
+    async def stock(self, symbol):
+        i = self.symbols.index(symbol)
+        path = [(w, round(float(c), 2)) for w, c in zip(self.weeks[-78:], self.closes[-78:, i]) if math.isfinite(c)]
+        year = self.closes[-52:, i]
+        moves = np.diff(np.log(year))
+        price = self.quotes.get(symbol, {}).get("price", float(self.closes[-1, i]))
+        try:                                      # a slow SEC must not hold back the chart
+            facts, note = await asyncio.wait_for(self.market.facts(symbol, price), 12)
+        except asyncio.TimeoutError:
+            facts, note = {}, "Company facts are taking too long. Try again in a minute"
+        return dict(symbol=symbol, name=self.names[symbol], history=path, facts=facts, note=note, low=round(float(np.nanmin(year)), 2),
+                    high=round(float(np.nanmax(year)), 2), swing=round(float(np.nanstd(moves)) * 100, 1))
+
+    async def news(self, symbol):
+        """The feed for one company, newest first."""
+        await self.read(symbol)
+        tone = getattr(self.market, "tone", lambda title: None)
+        items = [dict(title=d.title, kind=d.kind, text=d.text[:420], published=d.published, url=d.url, tone=tone(d.title))
+                 for d in self.docs[symbol]]
+        return dict(items=sorted(items, key=lambda x: x["published"], reverse=True)[:40], note=self.problems[symbol])
+
+    # Search ------------------------------------------------------------------------------------
+    async def read(self, symbol):
+        """Fetch news and filings for one company, at most every half hour, and index them."""
+        now = datetime.now(timezone.utc)
+        async with self.lock:
+            if symbol in self.read_at and now - self.read_at[symbol] < timedelta(minutes=30):
+                return
+            docs, problem = await self.market.documents(symbol)
+            self.docs[symbol], self.problems[symbol], self.read_at[symbol] = docs, problem, now
+            while len(self.docs) > 40:            # keeps the index small and quick
+                oldest = min(self.docs, key=self.read_at.get)
+                for d in (self.docs, self.problems, self.read_at):
+                    d.pop(oldest, None)
+            fresh = HybridIndex(self.s.embeddings, self.index)
+            await asyncio.to_thread(fresh.build, [d for ds in self.docs.values() for d in ds])
+            self.index = fresh
+
+    async def search(self, query, symbol, mode):
+        await self.read(symbol)
+        results = await asyncio.to_thread(self.index.search, query, symbol, 6, mode)
+        return dict(results=results, sources=len(self.docs[symbol]), note=self.problems[symbol])
+
+    async def research(self, symbol):
+        """Runs the research agent. It is given this company's name and documents, and nothing else."""
+        async def find(query):
+            return (await self.search(query, symbol, "hybrid"))["results"]
+        await self.researcher.run(symbol, self.names[symbol], find)
+        return self.agents(symbol)
+
+    async def build_cases(self, symbol):
+        """Runs the bull and bear agents on the last research run."""
+        await self.cases.run(symbol, self.names[symbol])
+        return self.agents(symbol)
+
+    async def judge_cases(self, symbol):
+        """Runs the judge agent. It nudges the model's odds, which are kept as they were."""
+        odds = {h: f["up"] for h, f in self.rows[symbol].items()}
+        await self.judge.run(symbol, self.names[symbol], lambda: self.cases.latest(symbol)["run"], self.weeks[-1], odds)
+        return self.agents(symbol)
+
+    async def check_risk(self, symbol):
+        """Runs the risk agent, which can shrink or stop a trade but never make one bigger."""
+        await self.risk.run(symbol, self.names[symbol], lambda: self.agents(symbol)["run"], self.weeks[-1], self.swing(symbol))
+        return self.agents(symbol)
+
+    async def plan(self, symbol):
+        """A practice trade built by ordinary code from the judge's odds and the risk agent's size. Sends nothing."""
+        run = self.agents(symbol)["run"]
+        if not run or not run.get("verdict") or not run.get("risk"):
+            raise ModelProblem("A practice trade needs the judge and the risk agent first")
+        return await self.desk.plan(symbol, odds=run["verdict"]["after"]["1m"], swing=self.swing(symbol),
+                                    factor=FACTOR[run["risk"]["size"]], covered=self.rows)
+
+    async def ask(self, question, about):
+        return await self.helper.run(question, about)
+
+    def swing(self, symbol):
+        """The usual size of a week's move, as a fraction."""
+        year = self.closes[-52:, self.symbols.index(symbol)]
+        return float(np.nanstd(np.diff(np.log(year))))
+
+    def agents(self, symbol):
+        """Everything the agents last found for one stock."""
+        out = self.cases.latest(symbol)
+        if out["run"]:
+            out["run"]["verdict"] = self.judge.latest(out["run"]["id"], self.weeks[-1]) if out["run"]["cases"] else None
+            out["run"]["risk"] = self.risk.latest(out["run"]["id"], self.weeks[-1]) if out["run"]["verdict"] else None
+        return out

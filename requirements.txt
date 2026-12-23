@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn>=0.30
+httpx>=0.27
+numpy>=1.26
+pydantic>=2.7
+# Optional, stronger search. Then set QUORUM_EMBEDDINGS=fastembed in .env:
+# fastembed
+# To run the tests:
+# pytest

@@ -1,0 +1,23 @@
+# On a server with Docker, point your web address at it, then run: SITE=demo.example.com docker compose up -d --build
+services:
+  app:
+    build: .
+    environment:
+      QUORUM_HOSTS: ${SITE:?Set SITE to your web address}
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["data:/app/data"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    restart: unless-stopped
+    # No ports here on purpose: visitors can only come in through Caddy.
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${SITE} --to app:8000
+    ports: ["80:80", "443:443"]
+    volumes: ["certificates:/data"]
+    restart: unless-stopped
+volumes:
+  data:
+  certificates:

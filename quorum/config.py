@@ -1,0 +1,77 @@
+"""Settings, read once from .env and the environment."""
+import math
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOCAL = ("localhost", "127.0.0.1")
+
+
+def load_env(path=ROOT / ".env"):
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Trading limits for Alpaca's paper account. No agent can change them."""
+    max_order_usd: float = 2000
+    risk_per_trade_pct: float = 0.5
+    max_position_pct: float = 10
+    max_exposure_pct: float = 50
+    daily_loss_limit_pct: float = 2
+    max_trades_per_day: int = 5
+    max_quote_age_seconds: int = 900
+
+    def __post_init__(self):
+        for name, value in vars(self).items():
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"The limit {name} must be a number above zero")
+            if name.endswith("_pct") and value > 100:
+                raise ValueError(f"The limit {name} cannot be above 100")
+
+
+@dataclass(frozen=True)
+class Settings:
+    key: str = field(default="", repr=False)
+    secret: str = field(default="", repr=False)
+    sec_contact: str = ""
+    gemini_key: str = field(default="", repr=False)
+    gemini_model: str = "gemini-helium"
+    chat_model: str = "gemini-3.5-flash-lite"      # free limits are per model, so chatting leaves the agents' limit alone
+    research_per_day: int = 20
+    chat_per_day: int = 50
+    history_years: float = 10
+    min_weekly_dollars: float = 5e6
+    embeddings: str = "local"
+    port: int = 8000
+    data: Path = ROOT / "data"
+    limits: Limits = Limits()
+    public: bool = False          # a view-only demo: sample data, no keys, no agents, no trading
+    hosts: tuple = LOCAL
+
+    @property
+    def sample(self):
+        return not (self.key and self.secret)
+
+
+def from_env():
+    load_env()
+    get = lambda key, default="": os.environ.get(key, "").strip() or default
+    public = get("QUORUM_PUBLIC") == "1"
+    mine = lambda key: "" if public else get(key)       # a public demo never even reads the keys
+    extra = tuple(h.strip().lower() for h in get("QUORUM_HOSTS").split(",") if h.strip()) if public else ()
+    return Settings(key=mine("ALPACA_PAPER_KEY"), secret=mine("ALPACA_PAPER_SECRET"), public=public, hosts=LOCAL + extra,
+                    sec_contact=mine("SEC_CONTACT"), gemini_key=mine("GEMINI_API_KEY"),
+                    gemini_model=get("GEMINI_MODEL", "gemini-helium"), research_per_day=int(get("RESEARCH_PER_DAY", "20")),
+                    chat_model=get("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite"),
+                    chat_per_day=int(get("CHAT_PER_DAY", "50")),
+                    history_years=float(get("HISTORY_YEARS", "10")),
+                    min_weekly_dollars=float(get("MIN_WEEKLY_DOLLARS", "5000000")),
+                    embeddings=get("QUORUM_EMBEDDINGS", "local"), port=int(get("PORT", "8000")))

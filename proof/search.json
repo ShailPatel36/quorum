@@ -1,0 +1,437 @@
+{
+ "about": "One invented company. The questions and answers were written before the search was run on them, and were not changed afterwards.",
+ "documents": [
+  {
+   "id": "rev",
+   "kind": "filing",
+   "title": "10-Q, Item 2 Results of Operations",
+   "text": "Net sales for the quarter were $812 million, an increase of 6.4% over the same quarter last year. Hearing products contributed $531 million and sleep products $281 million."
+  },
+  {
+   "id": "margin",
+   "kind": "filing",
+   "title": "10-Q, Item 2 Gross Margin",
+   "text": "Gross margin narrowed to 47.2% from 49.8% because of higher air freight and a larger share of entry-level models."
+  },
+  {
+   "id": "guide",
+   "kind": "filing",
+   "title": "8-K, Item 2.02 Outlook",
+   "text": "Management now expects full-year net sales between $3.1 billion and $3.2 billion, down from the earlier range of $3.3 billion to $3.5 billion."
+  },
+  {
+   "id": "debt",
+   "kind": "filing",
+   "title": "10-Q, Note 7 Borrowings",
+   "text": "The company has $650 million of 4.75% senior notes that mature in March 2029 and an undrawn $400 million revolving credit facility."
+  },
+  {
+   "id": "cash",
+   "kind": "filing",
+   "title": "10-Q, Item 1 Balance Sheet",
+   "text": "Cash and short-term investments totalled $274 million at quarter end, compared with $391 million a year earlier."
+  },
+  {
+   "id": "cust",
+   "kind": "filing",
+   "title": "10-K, Item 1A Risk Factors, Customers",
+   "text": "Two pharmacy chains together accounted for 38% of net sales. Neither is obliged to buy a minimum amount and either could switch supplier at short notice."
+  },
+  {
+   "id": "supply",
+   "kind": "filing",
+   "title": "10-K, Item 1A Risk Factors, Suppliers",
+   "text": "A single plant in Penang makes all of our custom sound chips. A fire, flood or dispute there would halt production for months."
+  },
+  {
+   "id": "cyber",
+   "kind": "filing",
+   "title": "10-K, Item 1C Cybersecurity",
+   "text": "In May an intruder reached a server holding warranty records for about 90,000 people. No payment data was taken and the server has been replaced."
+  },
+  {
+   "id": "legal",
+   "kind": "filing",
+   "title": "10-Q, Item 1 Legal Proceedings",
+   "text": "Auralis Inc. claims that our Tide earbuds infringe patent 9,884,213. A jury trial is set for June in the District of Delaware."
+  },
+  {
+   "id": "recall",
+   "kind": "news",
+   "title": "Larkmoor pulls 60,000 chargers after overheating reports",
+   "text": "The company asked owners of the Drift sleep band to stop using its charger. It has had 14 reports of units becoming hot enough to burn skin."
+  },
+  {
+   "id": "fda",
+   "kind": "news",
+   "title": "Regulator clears Larkmoor's over-the-counter hearing aid",
+   "text": "The FDA granted 510(k) clearance for Tide Pro, which can be sold without a prescription to adults with mild hearing loss."
+  },
+  {
+   "id": "ceo",
+   "kind": "news",
+   "title": "Larkmoor's founder to step down as chief executive",
+   "text": "Maren Holt will leave the top job in January after 14 years. Finance chief Dev Okafor will run the business until a successor is found."
+  },
+  {
+   "id": "layoff",
+   "kind": "news",
+   "title": "Larkmoor to cut 400 jobs",
+   "text": "The maker of hearing devices will let go about 7% of its workforce, mostly in marketing and the Leeds office, to save $45 million a year."
+  },
+  {
+   "id": "buyback",
+   "kind": "filing",
+   "title": "8-K, Item 8.01 Share Repurchase",
+   "text": "The board authorised the repurchase of up to $150 million of common stock over the next 18 months."
+  },
+  {
+   "id": "dividend",
+   "kind": "filing",
+   "title": "8-K, Item 8.01 Dividend",
+   "text": "A quarterly dividend of $0.18 per share will be paid on January 15 to holders of record on December 29."
+  },
+  {
+   "id": "acq",
+   "kind": "news",
+   "title": "Larkmoor buys Somnus Labs for $95 million",
+   "text": "The start-up's software spots breathing pauses during the night. Its 40 engineers will join the sleep division."
+  },
+  {
+   "id": "rival",
+   "kind": "news",
+   "title": "Tech giant adds hearing test to its earbuds for free",
+   "text": "A software update lets millions of existing earbuds work as basic hearing aids, which analysts called a direct threat to Larkmoor's cheaper models."
+  },
+  {
+   "id": "tariff",
+   "kind": "filing",
+   "title": "10-Q, Item 1A Trade",
+   "text": "New import duties of 15% on goods from Malaysia took effect in September and added $11 million to our costs in the quarter."
+  },
+  {
+   "id": "fx",
+   "kind": "filing",
+   "title": "10-Q, Item 3 Market Risk",
+   "text": "About 35% of net sales are in euros and pounds. A 10% rise in the dollar would lower annual operating income by roughly $28 million."
+  },
+  {
+   "id": "tax",
+   "kind": "filing",
+   "title": "10-Q, Note 9 Income Taxes",
+   "text": "The effective tax rate was 23.5%, up from 19.0%, because a research credit expired."
+  },
+  {
+   "id": "rd",
+   "kind": "filing",
+   "title": "10-K, Item 1 Research",
+   "text": "We spent $214 million on research and development, employ 620 engineers and hold 1,130 patents."
+  },
+  {
+   "id": "inventory",
+   "kind": "filing",
+   "title": "10-Q, Note 4 Inventories",
+   "text": "Finished goods rose 31% to $402 million, as retailers ordered less than we had planned for."
+  },
+  {
+   "id": "insider",
+   "kind": "news",
+   "title": "Larkmoor director sells shares worth $2.3 million",
+   "text": "Board member Ivo Lindqvist sold 40,000 shares on the open market, his first sale in five years."
+  },
+  {
+   "id": "pension",
+   "kind": "filing",
+   "title": "10-K, Note 12 Retirement Plans",
+   "text": "The UK defined benefit plan was underfunded by $37 million. We expect to contribute $6 million a year."
+  },
+  {
+   "id": "lease",
+   "kind": "filing",
+   "title": "10-K, Item 2 Properties",
+   "text": "Our headquarters in Portland is leased until 2034. We own distribution centres in Memphis and Rotterdam."
+  },
+  {
+   "id": "union",
+   "kind": "news",
+   "title": "Memphis warehouse staff vote to organise",
+   "text": "Workers at Larkmoor's largest shipping hub voted 212 to 148 to join the Teamsters. Talks on pay start in February."
+  },
+  {
+   "id": "medicare",
+   "kind": "news",
+   "title": "Medicare proposal would cover hearing devices",
+   "text": "A bill in the Senate would pay for hearing aids for older Americans for the first time. Shares of device makers climbed."
+  },
+  {
+   "id": "climate",
+   "kind": "filing",
+   "title": "10-K, Item 1 Environment",
+   "text": "We aim to halve packaging weight by 2030 and to run every site on renewable electricity."
+  },
+  {
+   "id": "auditor",
+   "kind": "filing",
+   "title": "8-K, Item 4.01 Change of Accountant",
+   "text": "The audit committee dismissed Grant & Vale LLP and engaged Harcourt LLP. There were no disagreements on accounting matters."
+  },
+  {
+   "id": "subs",
+   "kind": "news",
+   "title": "Sleep coaching app passes 2 million paying members",
+   "text": "Larkmoor's monthly plan, priced at $7.99, now brings in steady income between device launches, and only 3% of members leave each month."
+  }
+ ],
+ "questions": [
+  {
+   "q": "510(k)",
+   "answer": "fda",
+   "type": "exact"
+  },
+  {
+   "q": "Item 4.01",
+   "answer": "auditor",
+   "type": "exact"
+  },
+  {
+   "q": "4.75% senior notes",
+   "answer": "debt",
+   "type": "exact"
+  },
+  {
+   "q": "patent 9,884,213",
+   "answer": "legal",
+   "type": "exact"
+  },
+  {
+   "q": "Dev Okafor",
+   "answer": "ceo",
+   "type": "exact"
+  },
+  {
+   "q": "Tide Pro",
+   "answer": "fda",
+   "type": "exact"
+  },
+  {
+   "q": "Somnus Labs",
+   "answer": "acq",
+   "type": "exact"
+  },
+  {
+   "q": "Penang",
+   "answer": "supply",
+   "type": "exact"
+  },
+  {
+   "q": "Auralis",
+   "answer": "legal",
+   "type": "exact"
+  },
+  {
+   "q": "Teamsters",
+   "answer": "union",
+   "type": "exact"
+  },
+  {
+   "q": "Item 1C",
+   "answer": "cyber",
+   "type": "exact"
+  },
+  {
+   "q": "$7.99",
+   "answer": "subs",
+   "type": "exact"
+  },
+  {
+   "q": "Harcourt LLP",
+   "answer": "auditor",
+   "type": "exact"
+  },
+  {
+   "q": "Rotterdam",
+   "answer": "lease",
+   "type": "exact"
+  },
+  {
+   "q": "Drift sleep band",
+   "answer": "recall",
+   "type": "exact"
+  },
+  {
+   "q": "Ivo Lindqvist",
+   "answer": "insider",
+   "type": "exact"
+  },
+  {
+   "q": "effective tax rate",
+   "answer": "tax",
+   "type": "exact"
+  },
+  {
+   "q": "Item 3 Market Risk",
+   "answer": "fx",
+   "type": "exact"
+  },
+  {
+   "q": "revolving credit facility",
+   "answer": "debt",
+   "type": "exact"
+  },
+  {
+   "q": "December 29",
+   "answer": "dividend",
+   "type": "exact"
+  },
+  {
+   "q": "who is leading the company now",
+   "answer": "ceo",
+   "type": "meaning"
+  },
+  {
+   "q": "did hackers steal customer information",
+   "answer": "cyber",
+   "type": "meaning"
+  },
+  {
+   "q": "is it being sued",
+   "answer": "legal",
+   "type": "meaning"
+  },
+  {
+   "q": "does it depend on a few big buyers",
+   "answer": "cust",
+   "type": "meaning"
+  },
+  {
+   "q": "product safety problem",
+   "answer": "recall",
+   "type": "meaning"
+  },
+  {
+   "q": "how much money does it owe",
+   "answer": "debt",
+   "type": "meaning"
+  },
+  {
+   "q": "are profits per sale shrinking",
+   "answer": "margin",
+   "type": "meaning"
+  },
+  {
+   "q": "did it lower its forecast for the year",
+   "answer": "guide",
+   "type": "meaning"
+  },
+  {
+   "q": "stock piling up unsold in warehouses",
+   "answer": "inventory",
+   "type": "meaning"
+  },
+  {
+   "q": "people losing their work",
+   "answer": "layoff",
+   "type": "meaning"
+  },
+  {
+   "q": "what if the factory shuts down",
+   "answer": "supply",
+   "type": "meaning"
+  },
+  {
+   "q": "new competition from big technology firms",
+   "answer": "rival",
+   "type": "meaning"
+  },
+  {
+   "q": "effect of customs charges on costs",
+   "answer": "tariff",
+   "type": "meaning"
+  },
+  {
+   "q": "exchange rate exposure",
+   "answer": "fx",
+   "type": "meaning"
+  },
+  {
+   "q": "is it buying back its own stock",
+   "answer": "buyback",
+   "type": "meaning"
+  },
+  {
+   "q": "cash paid to shareholders each quarter",
+   "answer": "dividend",
+   "type": "meaning"
+  },
+  {
+   "q": "did it take over another business",
+   "answer": "acq",
+   "type": "meaning"
+  },
+  {
+   "q": "could the government pay for its products",
+   "answer": "medicare",
+   "type": "meaning"
+  },
+  {
+   "q": "labour union",
+   "answer": "union",
+   "type": "meaning"
+  },
+  {
+   "q": "subscription revenue",
+   "answer": "subs",
+   "type": "meaning"
+  },
+  {
+   "q": "how much is spent on inventing new products",
+   "answer": "rd",
+   "type": "meaning"
+  },
+  {
+   "q": "money in the bank",
+   "answer": "cash",
+   "type": "meaning"
+  },
+  {
+   "q": "were executives or directors selling stock",
+   "answer": "insider",
+   "type": "meaning"
+  },
+  {
+   "q": "obligations to retired workers",
+   "answer": "pension",
+   "type": "meaning"
+  },
+  {
+   "q": "where are its offices",
+   "answer": "lease",
+   "type": "meaning"
+  },
+  {
+   "q": "green goals",
+   "answer": "climate",
+   "type": "meaning"
+  },
+  {
+   "q": "how fast is revenue growing",
+   "answer": "rev",
+   "type": "meaning"
+  },
+  {
+   "q": "why did the tax bill go up",
+   "answer": "tax",
+   "type": "meaning"
+  },
+  {
+   "q": "new product approved for sale",
+   "answer": "fda",
+   "type": "meaning"
+  },
+  {
+   "q": "who checks the accounts",
+   "answer": "auditor",
+   "type": "meaning"
+  }
+ ]
+}

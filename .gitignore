@@ -1,0 +1,8 @@
+.env
+data/*.db*
+data/*.npz
+data/transcripts/*
+!data/transcripts/.gitkeep
+__pycache__/
+.venv/
+node_modules/

@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv
+.git
+.github
+data
+web
+tests
+proof
+site/node_modules
+**/__pycache__

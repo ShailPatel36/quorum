@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { big, COINS, day, usd, type Detail, type Facts, type Stock } from './data';
+import type { Source } from './wallet';
+
+const MARKS = ['M9 5c0 8 14 10 14 22M23 5c0 8-14 10-14 22M11 10h10M11 22h10', 'M6 21a10 10 0 0 1 20 0M11 21a5 5 0 0 1 10 0', 'M5 12c4-4 7-4 11 0s7 4 11 0M5 20c4-4 7-4 11 0s7 4 11 0',
+  'M16 5l9 5v11l-9 6-9-6V10zM16 16l9-6M16 16v11M16 16l-9-6', 'M4 23h24M9 23V10M23 23V10M4 18c3 0 5-8 5-8s2 7 7 7 7-7 7-7 2 8 5 8', 'M16 6v20M7 11l18 10M25 11L7 21', 'M7 25C7 13 14 7 26 7c0 12-6 18-18 18zM8 25l9-9', 'M16 5a11 11 0 1 0 11 11M16 11a5 5 0 1 0 5 5'];
+const TONES = ['#0f7a50', '#2459b8', '#c24a2a', '#7c3f8f', '#0e7a82', '#4d5661', '#9a5b0b', '#a83258'];
+/** A drawn mark for each company. Real logos can replace this once a logo service is connected. */
+export function Logo({ id, name, size = 46 }: { id: string; name: string; size?: number }) {
+  const coin = COINS.find(c => c.id === id);
+  const n = [...name.split(' ')[0]].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7);
+  return <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ background: coin?.color ?? TONES[n % 8], borderRadius: size * .28 }}>
+    {coin ? <text x="16" y="20.500" textAnchor="middle" fontSize="11.500" fontWeight="700" fill="#fff">{coin.short}</text>
+      : <path d={MARKS[(n >>> 5) % 8]} fill="none" stroke="#fff" strokeWidth="2.700" strokeLinecap="round" strokeLinejoin="round" />}
+  </svg>;
+}
+
+export function Spark({ line, up }: { line: number[]; up: boolean }) {
+  const lo = Math.min(...line), hi = Math.max(...line);
+  return <svg width="96" height="32" viewBox="-2 -2 100 36" className={up ? 'good' : 'bad'} aria-hidden="true"><polyline fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinejoin="round" points={line.map((v, i) => `${i / (line.length - 1) * 96},${(hi - v) / (hi - lo || 1) * 32}`).join(' ')} /></svg>;
+}
+
+export function useWidth() {
+  const ref = useRef<HTMLDivElement>(null), [w, set] = useState(0);
+  useEffect(() => { const o = new ResizeObserver(e => set(Math.round(e[0].contentRect.width))); if (ref.current) o.observe(ref.current); return () => o.disconnect(); }, []);
+  return [ref, w] as const;
+}
+
+export function Fan({ stock, detail, h = 280 }: { stock: Stock; detail: Detail; h?: number }) {
+  const [ref, w] = useWidth(), past = detail.history.slice(w < 520 ? -34 : -70), k = past.length - 1, T = k + 26, pw = w - 66;
+  const all = [...past.map(p => p[1]), stock['6m'][0], stock['6m'][2]], lo = Math.min(...all), hi = Math.max(...all);
+  const X = (i: number) => i / T * pw, Y = (v: number) => 10 + (hi - v) / (hi - lo) * (h - 48), b = stock.base, m = stock['1m'], s = stock['6m'];
+  const band = (q: number) => { const at = (f: number[], i: 0 | 2) => f[1] + (f[i] - f[1]) * q; return `${X(k)},${Y(b)} ${X(k + 4)},${Y(at(m, 2))} ${X(T)},${Y(at(s, 2))} ${X(T)},${Y(at(s, 0))} ${X(k + 4)},${Y(at(m, 0))}`; };
+  return <div ref={ref} style={{ height: h }}>{w > 0 && <svg width={w} height={h} role="img" fontSize="13.500" fill="currentColor" aria-label={`${stock.name}: past price, then a six-month range of ${usd(s[0], true)} to ${usd(s[2], true)}`}>
+    {[.2, .4, .6, .8].map(q => <line key={q} x1="0" x2={pw} y1={10 + q * (h - 48)} y2={10 + q * (h - 48)} stroke="currentColor" opacity=".12" />)}
+    <polygon className="fan" points={band(1)} /><polygon className="fan" points={band(.5)} />
+    <polyline fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinejoin="round" points={past.map((p, i) => `${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')} />
+    <polyline className="mid" fill="none" strokeWidth="2.200" strokeDasharray="3 5" points={`${X(k)},${Y(b)} ${X(k + 4)},${Y(m[1])} ${X(T)},${Y(s[1])}`} />
+    <line x1={X(k)} x2={X(k)} y1="0" y2={h - 30} stroke="currentColor" opacity=".35" /><circle className="dot" cx={X(k)} cy={Y(b)} r="6" />
+    {[2, 1, 0].map(i => <text key={i} x={X(T) + 9} y={Y(s[i]) + 5}>{usd(s[i], true)}</text>)}
+    <text x="0" y={h - 6}>{day(past[0][0])}</text><text x={X(k)} y={h - 6} textAnchor="middle">Now</text><text x={X(T)} y={h - 6} textAnchor="middle">6 months</text>
+  </svg>}</div>;
+}
+
+export function Analysts({ a, price }: { a: Facts['analysts']; price: number }) {
+  const lo = Math.min(a.low, price), hi = Math.max(a.high, price), P = (v: number) => 4 + (v - lo) / (hi - lo) * 92;
+  return <div><div className="votes" role="img" aria-label={`${a.buy} buy, ${a.hold} hold, ${a.sell} sell`}><i style={{ flexGrow: a.buy }} /><i style={{ flexGrow: a.hold }} /><i style={{ flexGrow: a.sell }} /></div>
+    <div className="row spread"><span><b>{a.buy}</b> buy</span><span><b>{a.hold}</b> hold</span><span><b>{a.sell}</b> sell</span></div>
+    <div className="target"><span style={{ left: P(price) + '%' }} className="now"><b>{usd(price, true)}</b>now</span><hr />{([['low', a.low, 'lowest'], ['avg', a.average, 'average'], ['high', a.high, 'highest']] as const).map(([c, v, t]) => <span key={c} className={'pt ' + c} style={{ left: P(v) + '%' }} title={t} />)}<em className="nowdot" style={{ left: P(price) + '%' }} /></div>
+    <div className="row spread small"><span>Lowest {usd(a.low, true)}</span><span>Average {usd(a.average, true)}</span><span>Highest {usd(a.high, true)}</span></div></div>;
+}
+
+export function Quarters({ q }: { q: Facts['quarters'] }) {
+  const top = Math.max(...q.flatMap(x => [x[1], x[2] ?? 0])), guessed = q.every(x => x[2] != null), beat = q.filter(x => x[2] != null && x[1] >= x[2]).length;
+  return <div><div className="quarters">{q.map(([n, made, want]) => <div key={n}><div>{want != null && <i style={{ height: want / top * 100 + '%' }} />}<i className={want == null || made >= want ? 'up' : 'down'} style={{ height: made / top * 100 + '%' }} /></div>{n}<b>{big(made)}</b></div>)}</div><p className="small dim">{guessed ? `Grey is what analysts expected. It beat them in ${beat} of 4 quarters.` : 'Each quarter is named by the month it ended.'}</p></div>;
+}
+
+export function BankCard({ s, on, pick }: { s: Source; on?: boolean; pick?: () => void }) {
+  const body = <><svg viewBox="0 0 300 186" aria-hidden="true">{[48, 78, 108, 138, 168].map(r => <circle key={r} cx="276" cy="15" r={r} fill="none" stroke="currentColor" opacity=".22" strokeWidth="1.300" />)}</svg>
+    <span className="row spread"><b>{s.name}</b><span>Demo</span></span><span className="num">{s.number}{s.balance != null && <em>{usd(s.balance / 100)}</em>}</span></>;
+  return pick ? <button type="button" className={`bankcard ${s.kind}`} aria-pressed={on} onClick={pick}>{body}</button> : <div className={`bankcard ${s.kind}`}>{body}</div>;
+}
+
+export function Seg<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: [T, string][]; label: string }) {
+  return <div className="seg" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length},1fr)` }}>{options.map(([v, t]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => set(v)}>{t}</button>)}</div>;
+}
+
+export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); }, []);
+  return createPortal(<dialog ref={ref} aria-label={title} onClose={close} onClick={e => { if (e.target === ref.current) ref.current!.close(); }}><div className="dialog"><div className="row spread"><h2>{title}</h2><button type="button" className="x" aria-label="Close" onClick={() => ref.current!.close()}>×</button></div>{children}</div></dialog>, document.body);
+}
+export const Odds = ({ v }: { v: number }) => <b className={v >= .55 ? 'good' : v < .45 ? 'bad' : ''}>{Math.round(v * 100)}%</b>;
+export const Change = ({ v, text }: { v: number | null; text: string }) => <span className={v == null || Math.abs(v) < .0005 ? '' : v > 0 ? 'good' : 'bad'}>{text}</span>;
+export const Line = ({ a, b }: { a: ReactNode; b: ReactNode }) => <div className="line"><span>{a}</span><b>{b}</b></div>;
