@@ -22,7 +22,9 @@ Then open http://localhost:8000. It starts with invented sample companies.
 2. Copy `.env.example` to `.env`, and paste the key and secret into it.
 3. Put your name and email in `SEC_CONTACT` to include company filings, sales, profit and company value. The SEC asks
    for this contact, and Quorum sends it only to the SEC.
-4. Restart. The first run downloads years of weekly prices, which can take several minutes.
+4. For analyst ratings, results against estimates and the next report date, put a free key from https://finnhub.io in
+   `FINNHUB_API_KEY`. The free plan is for personal use and has no price targets. Only the ticker is sent.
+5. Restart. The first run downloads years of weekly prices, which can take several minutes.
 
 Never share `.env`. Live prices on Alpaca's free plan come from one exchange, IEX, so they can differ a little
 from other sites.
@@ -52,6 +54,12 @@ to Google and is saved in the `runs` table. Your balance and holdings are never 
 
 The checks show that the quote is real, not that the claim reads it fairly, so open the source for anything important.
 Every run is saved in the `runs` table in `data/`, with its sources, answers, time and what it would cost on the paid tier.
+
+## Better search
+
+`pip install fastembed`, set `QUORUM_EMBEDDINGS=fastembed` in `.env`, and restart. A small model on your computer then rereads the
+best 20 results. In a test on real filings it put the right answer in the top 3 for 15 of 18 questions, against 6 without it. It
+downloads once to `data/models` and adds about a second to each search. If it can't load, search runs without it.
 
 ## Practice trades
 
@@ -94,7 +102,7 @@ whether they turn out closer. An AI can't be tested fairly on the past, so only 
 
 Company facts leave a figure empty when the SEC's data for it is old or incomplete. After a stock split, company value
 and price to earnings can be wrong until the next filing, because the share count is from before the split. Analyst
-views, expected sales and the next report date are not in SEC data, so real stocks do not show them yet.
+views come from Finnhub. Profit against estimates is left out when Finnhub answers for another listing of the company.
 
 Known gaps: companies that have since failed are missing from the past data, which flatters the tests. Stocks with
 under a year of history, or very little trading, get no forecast.
@@ -105,6 +113,7 @@ under a year of history, or very little trading, get no forecast.
 |---|---|
 | `quorum/market.py` | Prices, news and filings, plus the sample market |
 | `quorum/facts.py` | Sales, profit and share counts from the SEC's structured data |
+| `quorum/analysts.py` | Analyst ratings, results against estimates and report dates from Finnhub |
 | `quorum/forecast.py` | The forecasting model and its tests against the past |
 | `quorum/rag.py` | Hybrid search |
 | `quorum/research.py` | The research agent and its checks |
@@ -119,7 +128,7 @@ under a year of history, or very little trading, get no forecast.
 | `quorum/risk.py` | The hard trading limits, checked twice |
 | `site/` | The website's source: React and TypeScript |
 | `web/` | The built website that the server shows |
-| `proof/` | 50 search questions, one agent against several, and the results |
+| `proof/` | Search questions on invented and real filings, one agent against several, and the results |
 | `export_preview.py` | Saves sample data for the online preview |
 
 ## Change the website

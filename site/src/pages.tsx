@@ -3,7 +3,7 @@ import { reply, type Reply } from './chat';
 import { big, COINS, day, getNews, getResearch, getStock, longDay, pct, preview, runCases, runJudge, runResearch, runRisk, search, TRIES, usd, type Detail, type Hit, type Research, type State, type Stock, type Story } from './data';
 import { Trade } from './money';
 import { Practice } from './paper';
-import { Analysts, Change, Dialog, Fan, Line, Logo, Odds, Quarters, Seg, Spark } from './ui';
+import { Analysts, Change, Dialog, Earnings, Fan, Line, Logo, Odds, Quarters, Seg, Spark } from './ui';
 
 export const Feed = ({ items }: { items: Story[] }) => <ul className="feed">{items.map((n, i) => <li key={n.title + i} className={n.tone ?? ''}><div><b>{/^https:\/\//.test(n.url) ? <a href={n.url} target="_blank" rel="noopener noreferrer">{n.title}</a> : n.title}</b><p>{n.text}</p><small>{n.kind === 'news' ? 'News' : 'Company report'}, {day(n.published)}{n.tone && (n.tone === 'good' ? '. Good sign' : '. Bad sign')}</small></div></li>)}</ul>;
 
@@ -50,7 +50,7 @@ export function StockPage({ stock: s, state }: { stock: Stock; state: State }) {
       {!preview && !state.public && <Agents key={s.symbol} id={s.symbol} name={s.name} />}
       <section><h2>Latest at {s.name}</h2>{!news ? <p className="dim">Loading news</p> : <><Feed items={news.items.slice(0, 5)} />{news.note && <p className="small dim">{news.note}</p>}{!news.items.length && !news.note && <p>No recent news.</p>}</>}</section>
     </div><aside><div className="desk"><Trade key={s.symbol} id={s.symbol} name={s.name} price={s.price} /></div>
-      {f?.analysts && <section><h2>What analysts say</h2><Analysts a={f.analysts} price={s.price} /></section>}{f?.quarters && <section><h2>Sales by quarter</h2><Quarters q={f.quarters} /></section>}</aside></div>
+      {f?.analysts && <section><h2>What analysts say</h2><Analysts a={f.analysts} price={s.price} /></section>}{f?.earnings && <section><h2>Profit against estimates</h2><Earnings e={f.earnings} /></section>}{f?.quarters && <section><h2>Sales by quarter</h2><Quarters q={f.quarters} /></section>}</aside></div>
     <div className="buybar"><button type="button" className="btn" onClick={() => setSheet('buy')}>Buy</button><button type="button" className="btn line-btn" onClick={() => setSheet('sell')}>Sell</button></div>
     {sheet && <Dialog title={s.name} close={() => setSheet('')}><Trade id={s.symbol} name={s.name} price={s.price} start={sheet} /></Dialog>}
   </div>;

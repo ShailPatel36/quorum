@@ -42,6 +42,7 @@ class Settings:
     key: str = field(default="", repr=False)
     secret: str = field(default="", repr=False)
     sec_contact: str = ""
+    finnhub_key: str = field(default="", repr=False)
     gemini_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-helium"
     chat_model: str = "gemini-3.5-flash-lite"      # free limits are per model, so chatting leaves the agents' limit alone
@@ -68,7 +69,7 @@ def from_env():
     mine = lambda key: "" if public else get(key)       # a public demo never even reads the keys
     extra = tuple(h.strip().lower() for h in get("QUORUM_HOSTS").split(",") if h.strip()) if public else ()
     return Settings(key=mine("ALPACA_PAPER_KEY"), secret=mine("ALPACA_PAPER_SECRET"), public=public, hosts=LOCAL + extra,
-                    sec_contact=mine("SEC_CONTACT"), gemini_key=mine("GEMINI_API_KEY"),
+                    sec_contact=mine("SEC_CONTACT"), finnhub_key=mine("FINNHUB_API_KEY"), gemini_key=mine("GEMINI_API_KEY"),
                     gemini_model=get("GEMINI_MODEL", "gemini-helium"), research_per_day=int(get("RESEARCH_PER_DAY", "20")),
                     chat_model=get("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite"),
                     chat_per_day=int(get("CHAT_PER_DAY", "50")),

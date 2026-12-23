@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { big, COINS, day, usd, type Detail, type Facts, type Stock } from './data';
+import { big, COINS, day, month, usd, type Detail, type Facts, type Stock } from './data';
 import type { Source } from './wallet';
 
 const MARKS = ['M9 5c0 8 14 10 14 22M23 5c0 8-14 10-14 22M11 10h10M11 22h10', 'M6 21a10 10 0 0 1 20 0M11 21a5 5 0 0 1 10 0', 'M5 12c4-4 7-4 11 0s7 4 11 0M5 20c4-4 7-4 11 0s7 4 11 0',
@@ -44,11 +44,22 @@ export function Fan({ stock, detail, h = 280 }: { stock: Stock; detail: Detail; 
 }
 
 export function Analysts({ a, price }: { a: Facts['analysts']; price: number }) {
-  const lo = Math.min(a.low, price), hi = Math.max(a.high, price), P = (v: number) => 4 + (v - lo) / (hi - lo) * 92;
+  const { low, average, high } = a, share = (n: [number, number, number]) => Math.round(n[0] / (n[0] + n[1] + n[2]) * 100);
   return <div><div className="votes" role="img" aria-label={`${a.buy} buy, ${a.hold} hold, ${a.sell} sell`}><i style={{ flexGrow: a.buy }} /><i style={{ flexGrow: a.hold }} /><i style={{ flexGrow: a.sell }} /></div>
     <div className="row spread"><span><b>{a.buy}</b> buy</span><span><b>{a.hold}</b> hold</span><span><b>{a.sell}</b> sell</span></div>
-    <div className="target"><span style={{ left: P(price) + '%' }} className="now"><b>{usd(price, true)}</b>now</span><hr />{([['low', a.low, 'lowest'], ['avg', a.average, 'average'], ['high', a.high, 'highest']] as const).map(([c, v, t]) => <span key={c} className={'pt ' + c} style={{ left: P(v) + '%' }} title={t} />)}<em className="nowdot" style={{ left: P(price) + '%' }} /></div>
-    <div className="row spread small"><span>Lowest {usd(a.low, true)}</span><span>Average {usd(a.average, true)}</span><span>Highest {usd(a.high, true)}</span></div></div>;
+    {a.month && <p className="small dim">{share([a.buy, a.hold, a.sell])}% say buy in {month(a.month)}{a.before && a.before_month && a.before[0] + a.before[1] + a.before[2] > 0 ? `, against ${share(a.before)}% in ${month(a.before_month)}` : ''}. Ratings from Finnhub.</p>}
+    {low != null && average != null && high != null && <Targets low={low} average={average} high={high} price={price} />}</div>;
+}
+
+function Targets({ low, average, high, price }: { low: number; average: number; high: number; price: number }) {
+  const lo = Math.min(low, price), hi = Math.max(high, price), P = (v: number) => 4 + (v - lo) / (hi - lo) * 92;
+  return <><div className="target"><span style={{ left: P(price) + '%' }} className="now"><b>{usd(price, true)}</b>now</span><hr />{([['low', low, 'lowest'], ['avg', average, 'average'], ['high', high, 'highest']] as const).map(([c, v, t]) => <span key={c} className={'pt ' + c} style={{ left: P(v) + '%' }} title={t} />)}<em className="nowdot" style={{ left: P(price) + '%' }} /></div>
+    <div className="row spread small"><span>Lowest {usd(low, true)}</span><span>Average {usd(average, true)}</span><span>Highest {usd(high, true)}</span></div></>;
+}
+
+export function Earnings({ e }: { e: Facts['earnings'] }) {
+  return <div>{e.map(([name, made, want]) => <Line key={name} a={name} b={<>{usd(made)} <small className={made >= want ? 'good' : 'bad'}>{made === want ? 'as expected' : `${made > want ? 'above' : 'below'} ${usd(want)}`}</small></>} />)}
+    <p className="small dim">Profit for each share, next to what analysts expected. Quarters follow the company’s own year. From Finnhub.</p></div>;
 }
 
 export function Quarters({ q }: { q: Facts['quarters'] }) {

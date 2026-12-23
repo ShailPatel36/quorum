@@ -9,7 +9,8 @@ export type Facts = {
   sector: string; value: number | null; pe: number | null; loss: boolean; growth: number | null; margin: number | null; report: string;
   quarters: [name: string, made: number, expected: number | null][];
   source: { form: string; filed: string; period: string; shares_at: string | null; url: string };
-  analysts: { buy: number; hold: number; sell: number; low: number; average: number; high: number };
+  analysts: { buy: number; hold: number; sell: number; low?: number; average?: number; high?: number; month?: string; before?: [number, number, number]; before_month?: string };
+  earnings: [quarter: string, made: number, expected: number][];
   bull: Reason[]; bear: Reason[];
 };
 export type Detail = { symbol: string; name: string; history: [string, number][]; low: number; high: number; swing: number; facts: Partial<Facts>; note?: string };
@@ -85,6 +86,7 @@ export const usd = (n: number, whole = false) => n.toLocaleString('en-US', { sty
 /** Takes billions, and picks the unit that reads best. */
 export const big = (b: number) => { const [n, u, d] = Math.abs(b) >= 1000 ? [b / 1000, 'T', 2] as const : Math.abs(b) >= 1 ? [b, 'B', 1] as const : [b * 1000, 'M', 0] as const; return '$' + n.toFixed(d) + u; };
 export const longDay = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+export const month = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('en-US', { month: 'long' });
 export const pct = (n: number, d = 1) => { const v = Math.abs(n * 100).toFixed(d); return (Number(v) === 0 ? '' : n > 0 ? '+' : '−') + v + '%'; };
 export const day = (iso: string) => new Date(iso.length === 10 ? iso + 'T12:00' : iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 export const amount = (q: number) => q >= 1 && Number.isInteger(+q.toFixed(4)) ? q.toFixed(0) : q.toFixed(q < .01 ? 6 : 2);

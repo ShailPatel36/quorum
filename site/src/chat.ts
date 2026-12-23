@@ -53,7 +53,7 @@ export async function answer(q: string, stocks: Stock[], state: State, last?: St
   const d = (await getStock(stock.symbol)).facts;
   if (/analyst|expert/.test(t) && d.analysts) {
     const a = d.analysts;
-    return { text: `${a.buy} analysts say buy, ${a.hold} say hold and ${a.sell} say sell. Their average price guess is ${usd(a.average, true)}, against ${usd(stock.price)} now.`, checked: ['Analyst views'], stock };
+    return { text: `${a.buy} analysts say buy, ${a.hold} say hold and ${a.sell} say sell. ${a.average != null ? `Their average price guess is ${usd(a.average, true)}, against ${usd(stock.price)} now.` : ''}`.trim(), checked: ['Analyst views'], stock };
   }
   if (/risk|bad|danger|wrong|bear|worr|against/.test(t) && d.bear) return { text: `The main worries: ${d.bear.map(b => b[0]).join(' ')} In a weak six months the price could fall to about ${usd(stock['6m'][0], true)}.`, checked: ['Company reports', 'News', 'Forecast'], stock };
   if (/good|bull|why buy|rise|for it/.test(t) && d.bull) return { text: `The best case: ${d.bull.map(b => b[0]).join(' ')}`, checked: ['Company reports', 'News'], stock };

@@ -57,6 +57,17 @@ def money(n):
     return f"${n:,.2f}"
 
 
+def views(facts):
+    """Analyst ratings and results against estimates, in words. Real companies have no price guesses."""
+    a, out = facts.get("analysts"), []
+    if a:
+        out.append(f"{a['buy']} say buy, {a['hold']} say hold, {a['sell']} say sell.")
+        if a.get("low") is not None:
+            out.append(f"Price guesses: lowest ${a['low']}, average ${a['average']}, highest ${a['high']}.")
+    out += [f"In {name} it earned {money(made)} a share, and analysts expected {money(want)}." for name, made, want in facts.get("earnings", [])]
+    return " ".join(out)
+
+
 class Helper:
     def __init__(self, engine, researcher, model):
         self.e, self.desk, self.model = engine, researcher, model
@@ -109,10 +120,8 @@ class Helper:
                              ("report", "Next report: {}.")) if facts.get(k) is not None]
                     if parts:
                         out.append(("Company facts", " ".join(parts)))
-                elif facts.get("analysts"):
-                    a = facts["analysts"]
-                    out.append(("Analyst views", f"{a['buy']} say buy, {a['hold']} say hold, {a['sell']} say sell. Price guesses: lowest "
-                                f"${a['low']}, average ${a['average']}, highest ${a['high']}."))
+                elif views(facts):
+                    out.append(("Analyst views", views(facts)))
             elif what == "search":
                 hits = (await e.search(look.search.strip()[:200] or "results demand debt risks", symbol, "hybrid"))["results"]
                 out += [("News" if h["kind"] == "news" else "Company report", f"{h['title']} ({h['published'][:10]}). {h['text']}") for h in hits[:5]]

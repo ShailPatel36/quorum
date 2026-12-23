@@ -1,6 +1,7 @@
 .env
 data/*.db*
 data/*.npz
+data/models/
 data/transcripts/*
 !data/transcripts/.gitkeep
 __pycache__/

@@ -1,0 +1,241 @@
+{
+ "about": "Questions about real filings. An answer counts if the excerpt matches the pattern. The tuning questions were used to improve the search; the blind ones were written before it was run on those companies.",
+ "tuning": {
+  "AAPL": [
+   [
+    "How did services revenue change?",
+    "Services net sales increased"
+   ],
+   [
+    "How many people work at the company?",
+    "167,000 full-time"
+   ],
+   [
+    "Why did iPhone sales go up?",
+    "iPhone net sales increased"
+   ],
+   [
+    "How much stock does the company plan to buy back?",
+    "repurchase program of up to \\$100 billion"
+   ],
+   [
+    "How are sales doing in China?",
+    "Greater China net sales (increased|decreased)"
+   ],
+   [
+    "Why did the profit margin on services change?",
+    "Services gross margin (increased|decreased)"
+   ]
+  ],
+  "KO": [
+   [
+    "How many employees does Coca-Cola have?",
+    "65,900"
+   ],
+   [
+    "How much did it pay shareholders in dividends?",
+    "paid dividends of \\$8,779"
+   ],
+   [
+    "What tax rate does it expect this year?",
+    "approximately 19\\.7%"
+   ],
+   [
+    "Is gross margin going up or down?",
+    "gross profit margin (increased|decreased) to"
+   ],
+   [
+    "How are drink volumes growing in North America?",
+    "case volume in North America (increased|decreased|was even)"
+   ],
+   [
+    "Why did volumes fall in its own bottling business?",
+    "refranchising our bottling operations in the Philippines"
+   ]
+  ],
+  "WMT": [
+   [
+    "How much money came back from tariff refunds?",
+    "tariff refunds of approximately"
+   ],
+   [
+    "Why did free cash flow fall?",
+    "decrease in free cash flow was due"
+   ],
+   [
+    "How fast is membership income growing?",
+    "Membership and other income increased"
+   ],
+   [
+    "Why did the tax rate go up?",
+    "PhonePe subsidiary, which provided no tax benefit"
+   ],
+   [
+    "How did fuel prices affect same-store sales?",
+    "higher fuel sales, driven by higher fuel prices"
+   ],
+   [
+    "What drove comparable sales growth last year?",
+    "comparable sales were driven by growth in unit volumes"
+   ]
+  ],
+  "JPM": [
+   [
+    "What is the Apple Card deal?",
+    "forward purchase commitment[^.]{0,80}Apple credit card|Apple Card transaction.{0,40}(expected closing|closing date)"
+   ],
+   [
+    "How much bad debt was written off?",
+    "Net charge-offs were \\$"
+   ],
+   [
+    "Why did advisory fees rise?",
+    "Advisory fees were \\$[\\d.]+ billion, up"
+   ],
+   [
+    "How did bond trading do?",
+    "Fixed Income Markets revenue was"
+   ],
+   [
+    "How is the payments business doing?",
+    "Payments revenue was \\$[\\d.]+ billion"
+   ],
+   [
+    "How much did asset management make in revenue and why?",
+    "Revenue from Asset Management was"
+   ]
+  ],
+  "NVDA": [
+   [
+    "Does the company depend on a few big customers?",
+    "direct customers (represented|accounted for)"
+   ],
+   [
+    "How much stock did it buy back this quarter?",
+    "repurchased 100 million and 303 million"
+   ],
+   [
+    "How many people does Nvidia employ?",
+    "approximately 42,000 employees"
+   ],
+   [
+    "Why did margins get worse last year?",
+    "Gross margin decreased in fiscal year 2026"
+   ],
+   [
+    "Are chip shortages hurting gaming?",
+    "supply constraints to be a headwind to Gaming"
+   ],
+   [
+    "How fast did networking sales grow?",
+    "Data Center networking grew|networking (revenue )?(grew|was up|increased)"
+   ]
+  ],
+  "DIS": [
+   [
+    "How much will Disney spend on big projects next year?",
+    "fiscal 2027 capital expenditures to be"
+   ],
+   [
+    "When is the next dividend paid?",
+    "payable in two installments"
+   ],
+   [
+    "How much stock did the company buy back?",
+    "repurchased \\d+ million shares of its common stock"
+   ],
+   [
+    "How did the sports business do?",
+    "Operating Income from Sports|Sports.{0,60}operating income increased"
+   ],
+   [
+    "Why did streaming and TV profit grow?",
+    "operating income increased \\$769 million"
+   ],
+   [
+    "What share of workers are part time?",
+    "15% part-time"
+   ]
+  ]
+ },
+ "blind": {
+  "CAT": [
+   [
+    "What tax rate does the company expect?",
+    "annual effective tax rate (to be|was) 23"
+   ],
+   [
+    "Is the order backlog growing?",
+    "backlog (increased|was \\$|of \\$)|increase in (the )?(order )?backlog"
+   ],
+   [
+    "How much stock can it still buy back?",
+    "2024 Authorization|remain\\w* (authorized|available)[^.]{0,60}repurchase"
+   ],
+   [
+    "Are data centers helping demand?",
+    "data center build-out|driven by data center|data center (applications|demand)"
+   ],
+   [
+    "How much are tariffs costing?",
+    "impact (from|of) (incremental |net )?tariffs"
+   ],
+   [
+    "How are sales doing in Latin America?",
+    "Sales increased \\d+ percent in Latin America|Growth in Latin America"
+   ]
+  ],
+  "COST": [
+   [
+    "How much does it make from membership fees?",
+    "Membership fee(s| revenue)[^.]{0,40}(\\$5,907|increased)"
+   ],
+   [
+    "How many new stores opened?",
+    "net new warehouses opened|opened \\d+ (net )?new warehouses"
+   ],
+   [
+    "Did the dividend go up?",
+    "dividend from \\$1\\.30 to \\$1\\.47"
+   ],
+   [
+    "What is the new buyback plan?",
+    "new share-repurchase program in the amount of \\$4,000"
+   ],
+   [
+    "Is it being sued by workers?",
+    "class action on behalf of|an employee filed"
+   ],
+   [
+    "What happened to profit on gas?",
+    "primarily due to gasoline|gasoline[^.]{0,80}(gross margin|profit)|(gross margin|profit)[^.]{0,120}gasoline"
+   ]
+  ],
+  "PFE": [
+   [
+    "How much revenue will be lost as patents expire?",
+    "exclusivity expiries (is expected|of approximately)"
+   ],
+   [
+    "How much money will cost cutting save?",
+    "net cost savings of approximately"
+   ],
+   [
+    "Did it buy back any shares?",
+    "share-purchase authorization was"
+   ],
+   [
+    "How are Eliquis sales doing?",
+    "Eliquis\\s?(QTD)? ?\\$[\\d,]+"
+   ],
+   [
+    "Why did Ibrance sales fall?",
+    "Ibrance ?(QTD)? ?\\$[\\d,]+"
+   ],
+   [
+    "What could tariffs on medicines do?",
+    "Section 232[^.]{0,40}tariffs|tariffs on imported patented"
+   ]
+  ]
+ }
+}

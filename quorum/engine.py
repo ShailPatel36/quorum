@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 
 from . import forecast
+from .analysts import Analysts
 from .cases import Cases
 from .gemini import Gemini, ModelProblem
 from .helper import Helper
@@ -27,6 +28,7 @@ class Engine:
     def __init__(self, settings, market=None, model=None):
         self.s = settings
         self.market = market or (Sample() if settings.sample else Alpaca(settings))
+        self.analysts = Analysts("" if self.market.sample else settings.finnhub_key)      # sample tickers are invented
         self.floor = settings.min_weekly_dollars
         self.names, self.symbols, self.rows, self.cards, self.quotes = {}, [], {}, {}, {}
         self.weeks, self.closes, self.dollars = [], None, None
@@ -198,12 +200,16 @@ class Engine:
         year = self.closes[-52:, i]
         moves = np.diff(np.log(year))
         price = self.quotes.get(symbol, {}).get("price", float(self.closes[-1, i]))
-        try:                                      # a slow SEC must not hold back the chart
-            facts, note = await asyncio.wait_for(self.market.facts(symbol, price), 12)
-        except asyncio.TimeoutError:
-            facts, note = {}, "Company facts are taking too long. Try again in a minute"
+        (facts, note), (views, missing) = await asyncio.gather(self._facts(symbol, price), self.analysts.read(symbol))
+        facts, note = {**facts, **views}, ". ".join(n for n in (note, missing) if n)
         return dict(symbol=symbol, name=self.names[symbol], history=path, facts=facts, note=note, low=round(float(np.nanmin(year)), 2),
                     high=round(float(np.nanmax(year)), 2), swing=round(float(np.nanstd(moves)) * 100, 1))
+
+    async def _facts(self, symbol, price):
+        try:                                      # a slow SEC must not hold back the chart
+            return await asyncio.wait_for(self.market.facts(symbol, price), 12)
+        except asyncio.TimeoutError:
+            return {}, "Company facts are taking too long. Try again in a minute"
 
     async def news(self, symbol):
         """The feed for one company, newest first."""

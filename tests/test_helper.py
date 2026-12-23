@@ -138,3 +138,10 @@ def test_source_tags_are_not_shown(tmp_path, said, shown):
 def test_a_slow_model_gives_way_to_the_built_in_helper(tmp_path):
     e = Engine(Settings(data=tmp_path, gemini_key="k"))
     assert e.helper.model.patience <= 15 < e.researcher.model.patience
+
+
+def test_analyst_views_without_price_targets_are_described():
+    from quorum.helper import views
+    text = views(dict(analysts=dict(buy=31, hold=16, sell=3, month="2026-12-01"), earnings=[["Q1 2027", 4.93, 5.05]]))
+    assert "31 say buy" in text and "$4.93" in text and "$5.05" in text and "guesses" not in text
+    assert "lowest $80" in views(dict(analysts=dict(buy=1, hold=1, sell=1, low=80, average=100, high=120)))
