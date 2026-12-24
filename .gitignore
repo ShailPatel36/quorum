@@ -7,3 +7,4 @@ data/transcripts/*
 __pycache__/
 .venv/
 node_modules/
+.github/modernize/
