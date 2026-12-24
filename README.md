@@ -109,8 +109,8 @@ Without Docker, never set `QUORUM_PUBLIC` on your own computer: it lets others o
 - Its view on a stock is used only if it clearly beats two simpler guesses. Otherwise you see the plain range.
 - Every forecast is saved and scored when its date arrives.
 
-News and filings do not change the forecast itself. The judge's odds are shown beside the model's, and Track record shows
-whether they turn out closer. An AI can't be tested fairly on the past, so only new verdicts count.
+News and filings do not change the forecast itself. The judge's odds are shown beside the model's, and Track record, in Stocks,
+shows whether they turn out closer. An AI can't be tested fairly on the past, so only new verdicts count.
 
 Company facts leave a figure empty when the SEC's data for it is old or incomplete. After a stock split, company value
 and price to earnings can be wrong until the next filing, because the share count is from before the split. Analyst

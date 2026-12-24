@@ -21,9 +21,9 @@ falls to a set level, to limit a loss. Analysts: people who study companies for 
 sell. They rarely say sell. Dividend: part of the profit paid to shareholders. Volatility or swing: how much the price usually moves.
 10-K: a company's yearly report. 10-Q: its quarterly report. 8-K: its report of an important event. Paper trading: practice trades
 with fake money."""
-APP = """Stocks lists every covered stock. A stock page has its forecast, facts, news, agents and a buy and sell form. My money is for
-adding and withdrawing pretend money with a demo card or the demo bank, and shows what you own. The helper cannot see your balance or
-holdings. Crypto has three coins at made-up prices and no forecast. Search shows how the search works. Track record shows how past
+APP = """Stocks lists every covered stock. Star a company to add it to the Watchlist in Stocks. A stock page has its forecast, facts, news, agents and a buy and sell form. My money is for
+adding and withdrawing pretend money with a demo card or the demo bank, and shows what you own. The helper cannot see your balance,
+holdings or watchlist. Crypto has three coins at made-up prices and no forecast. Search shows how the search works. Track record, in Stocks, shows how past
 forecasts turned out. The helper can fill in an order, but only you can place it. All money is pretend."""
 NOTHING = "I couldn’t find that in the app’s data. Try asking about one company, its news or its forecast."
 

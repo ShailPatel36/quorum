@@ -2,13 +2,14 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { connect, getCoins, getStocks, pct, preview, usd, type State, type Stock } from './data';
 import { Money } from './money';
-import { Ask, Crypto, News, Record, Search, StockPage, Stocks } from './pages';
+import { Ask, Crypto, News, Search, StockPage, Stocks } from './pages';
 import { Skyline } from './skyline';
 import './style.css';
 import { Logo, Picker, Pill, Windows } from './ui';
 import { useWallet } from './wallet';
 
-const LINKS = [['stocks', 'Stocks'], ['news', 'News'], ['crypto', 'Crypto'], ['money', 'My money'], ['ask', 'Ask'], ['search', 'Search'], ['record', 'Track record']] as const;
+const LINKS = [['stocks', 'Stocks'], ['news', 'News'], ['crypto', 'Crypto'], ['money', 'My money'], ['ask', 'Ask'], ['search', 'Search']] as const;
+const VIEWS: Record<string, string> = { stocks: 'Stocks', watchlist: 'Watchlist', record: 'Track record' };
 const TABS: [string, string, string][] = [['stocks', 'Stocks', 'M4 20V11M10 20V4M16 20v-8M21 20H3'], ['news', 'News', 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-3 2M8 9h5M8 13h5'], ['ask', 'Ask', 'M4 5h16v11H10l-5 4v-4H4z'], ['money', 'Money', 'M4 7h15a1 1 0 0 1 1 1v10H5a1 1 0 0 1-1-1zM4 7l11-3v3M16 13h1'], ['more', 'More', 'M5 12h.01M12 12h.01M19 12h.01']];
 const page = () => location.hash.slice(1) || 'home';
 type Theme = '' | 'dark' | 'light';
@@ -49,17 +50,17 @@ function App() {
   useEffect(() => { matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => redraw(x => x + 1)); }, []);
   useEffect(() => { const r = document.documentElement; r.dataset.theme = dark ? 'dark' : 'light'; try { theme ? localStorage.setItem('quorum-theme', theme) : 0; } catch { /* storage is off */ } }, [theme, dark]);
   useEffect(() => { const f = () => setTop(scrollY < 40); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }, []);
-  const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = stock ? 'stocks' : at;
-  const heading = stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1];
+  const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = at in VIEWS || at.startsWith('stock-') ? 'stocks' : at;
+  const heading = stock ? `${stock.name} (${stock.symbol})` : VIEWS[at] ?? LINKS.find(([h]) => h === here)?.[1];
   useEffect(() => { document.title = heading ? heading + ' | Quorum' : 'Quorum'; }, [heading]);
   let body;
   if (!state || !stocks.length) body = <div className="page"><h1>{err ? 'Something is in the way' : state && !state.forecast ? state.status : 'Opening Quorum'}</h1>{state && !state.forecast && <div className="meter"><i style={{ width: state.done * 100 + '%' }} /></div>}<p className="lead">{err || (state?.forecast ? 'Loading the latest prices.' : 'The first run on real data reads years of prices, so it can take several minutes.')}</p></div>;
   else if (stock) body = <StockPage stock={stock} state={state} />;
-  else body = at === 'stocks' || at.startsWith('stock-') ? <Stocks stocks={stocks} state={state} /> : at === 'news' ? <News stocks={stocks} pick={s => { location.hash = 'stock-' + s; }} /> : at === 'crypto' ? <Crypto sample={state.sample} /> : at === 'money' ? <Money stocks={stocks} paper={state.paper} sample={state.sample} /> : at === 'ask' ? <Ask stocks={stocks} state={state} /> : at === 'search' ? <Search stocks={stocks} /> : at === 'record' ? <Record state={state} /> : <Home stocks={stocks} state={state} dark={dark} />;
+  else body = here === 'stocks' ? <Stocks stocks={stocks} state={state} view={at === 'watchlist' || at === 'record' ? at : 'stocks'} /> : at === 'news' ? <News stocks={stocks} pick={s => { location.hash = 'stock-' + s; }} /> : at === 'crypto' ? <Crypto sample={state.sample} /> : at === 'money' ? <Money stocks={stocks} paper={state.paper} sample={state.sample} /> : at === 'ask' ? <Ask stocks={stocks} state={state} /> : at === 'search' ? <Search stocks={stocks} /> : <Home stocks={stocks} state={state} dark={dark} />;
   return <><header className={top && stocks.length && at === 'home' && !state?.sample ? 'over' : ''}><a className="word" href="#home"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M1 15h7v12H1zM10.500 1h7v26h-7zM20 9h7v18h-7z" /></svg>Quorum</a><nav aria-label="Main">{LINKS.map(([h, t]) => <a key={h} href={'#' + h} aria-current={here === h ? 'page' : undefined}>{t}</a>)}</nav><button type="button" className="theme" onClick={flip} aria-label={other} title={other}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={dark ? 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400' : 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z'} /></svg></button><a className="chip" href="#money">${Math.floor(w.cash / 100).toLocaleString('en-US')} pretend</a></header>
     {state?.sample && <p className="banner">Demo with invented companies and made-up prices. <a href="https://github.com/ShailPatel36/quorum" target="_blank" rel="noopener noreferrer">See the code on GitHub</a></p>}
     {err && stocks.length > 0 && <p className="banner" role="status">{err}</p>}<main key={stock ? at : here}>{body}</main>
     <footer>{state?.sample && 'Sample data and invented companies. '}Forecasts can be wrong. This is not financial advice.</footer>
-    <nav className="tabs" aria-label="Sections">{TABS.map(([h, t, d]) => { const a = <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{t}</>; return h === 'more' ? <button key={h} type="button" aria-expanded={more} onClick={() => setMore(!more)}>{a}</button> : <a key={h} href={'#' + h} aria-current={here === h ? 'page' : undefined}>{a}</a>; })}{more && <div className="more">{LINKS.filter(([h]) => ['crypto', 'search', 'record'].includes(h)).map(([h, t]) => <a key={h} href={'#' + h}>{t}</a>)}</div>}</nav></>;
+    <nav className="tabs" aria-label="Sections">{TABS.map(([h, t, d]) => { const a = <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{t}</>; return h === 'more' ? <button key={h} type="button" aria-expanded={more} onClick={() => setMore(!more)}>{a}</button> : <a key={h} href={'#' + h} aria-current={here === h ? 'page' : undefined}>{a}</a>; })}{more && <div className="more">{LINKS.filter(([h]) => ['crypto', 'search'].includes(h)).map(([h, t]) => <a key={h} href={'#' + h}>{t}</a>)}</div>}</nav></>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
