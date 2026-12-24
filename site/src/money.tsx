@@ -12,7 +12,7 @@ export function Trade({ id, name, price, start = 'buy', qty: given, done }: { id
   const problem = tradeCheck(side, id, qty, price), change = (v: string) => { setText(v); setBad(''); setNote(''); };
   const picks = side === 'sell' && have ? null : by === 'money' ? ['10', '25', '100', '500'] : coin ? ['0.01', '0.1', '1', '5'] : ['1', '5', '10', '20'];
   const words = `${amount(qty)} ${qty === 1 ? unit.slice(0, -1) : unit}`;
-  const place = () => { const p = trade(side, id, name, qty, price, `${words} at ${usd(price)}`); setReview(false); if (p) setBad(p); else { setNote(`${side === 'buy' ? 'Bought' : 'Sold'} ${words} of ${name}.`); done?.(); } };
+  const place = () => { const p = trade(side, id, name, qty, price, `${words} at ${usd(price)}`); setReview(false); if (p) setBad(p); else { setNote(`${side === 'buy' ? 'Bought' : 'Sold'} ${words} of ${name.replace(/\.$/, '')}.`); done?.(); } };
   return <form className="ticket" onSubmit={e => { e.preventDefault(); setNote(''); if (problem) setBad(problem); else setReview(true); }}>
     <Seg label="Buy or sell" value={side} set={v => { setSide(v); setBad(''); setNote(''); }} options={[['buy', 'Buy'], ['sell', 'Sell']]} />
     <div className="row spread"><label htmlFor={'amt-' + id}>{by === 'money' ? 'Amount in dollars' : `Number of ${unit}`}</label><button type="button" className="textbtn" onClick={() => { setBy(by === 'money' ? 'count' : 'money'); change(by === 'money' ? (coin ? '0.1' : '10') : '25'); }}>{by === 'money' ? `Use ${unit}` : 'Use dollars'}</button></div>
@@ -57,7 +57,8 @@ export function Money({ stocks, paper, sample }: { stocks: Stock[]; paper?: bool
   const held = rows.reduce((a, r) => a + r.value, 0), total = held + w.cash / 100, gain = total - w.put / 100, missing = DEMO_CARDS.filter(c => !w.sources.some(s => s.id === c.id));
   return <div className="page with-side"><div>
     <h1>My money</h1><p className="lead">Pretend money, kept in this browser.{paper && ' Your Alpaca paper account is separate and listed further down.'}</p>
-    <div className="totals"><div><p>Total</p><strong className="huge">{usd(total)}</strong><Change v={gain / Math.max(1, total)} text={`${gain >= 0 ? '+' : '−'}${usd(Math.abs(gain))} since you started`} /></div><div><p>Ready to use</p><b>{usd(w.cash / 100)}</b></div><div><p>Invested</p><b>{usd(held)}</b></div></div>
+    <div className="wallet"><p>Total</p><strong className="huge">{usd(total)}</strong><Change v={gain / Math.max(1, total)} text={Math.abs(gain) < .005 ? 'No gain or loss yet' : `${gain > 0 ? '+' : '−'}${usd(Math.abs(gain))} since you started`} />
+      <div className="split" aria-hidden="true">{w.cash > 0 && <i style={{ flexGrow: w.cash / 100 }} />}{held > 0 && <i style={{ flexGrow: held, background: '#6e9bff' }} />}</div><div className="keys"><div><p>Ready to use</p><b>{usd(w.cash / 100)}</b></div><div><p>Invested</p><b>{usd(held)}</b></div></div></div>
     <button type="button" className="btn jump" onClick={() => document.getElementById('move')?.scrollIntoView()}>Add or withdraw</button>
     <section><h2>What you own</h2>{rows.length ? <ul className="list">{rows.map(r => <li key={r.id}><Logo id={r.id} name={r.name} /><a href={r.href}><b>{r.name}</b><small>{amount(r.qty)} {COINS.some(c => c.id === r.id) ? 'coins' : 'shares'}</small></a><span className="end"><b>{usd(r.value)}</b>{r.live ? <Change v={r.gain / r.cost} text={`${pct(r.gain / r.cost)}`} /> : <small>What you paid. No price now.</small>}</span></li>)}</ul> : <p className="empty">Nothing yet. <a href="#stocks">Find a stock</a> and buy a little with pretend money.</p>}</section>
     {paper && <PaperAccount stocks={stocks} />}

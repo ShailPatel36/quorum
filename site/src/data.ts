@@ -78,7 +78,7 @@ export async function search(symbol: string, q: string, mode: string): Promise<H
 export type Coin = { id: string; name: string; short: string; price: number; color: string; day?: number | null };
 // Round, made-up prices for the sample market. With real stocks they are replaced by live ones, or not shown at all.
 export const COINS: Coin[] = [
-  { id: 'BTC', name: 'Bitcoin', short: 'BTC', price: 50000, color: '#b86a10' },
+  { id: 'BTC', name: 'Bitcoin', short: 'BTC', price: 50000, color: '#a85a08' },
   { id: 'ETH', name: 'Ethereum', short: 'ETH', price: 2500, color: '#5160c4' },
   { id: 'SOL', name: 'Solana', short: 'SOL', price: 100, color: '#7b3fa6' },
 ];
