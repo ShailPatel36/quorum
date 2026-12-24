@@ -13,11 +13,11 @@ export function Logo({ id, size = 46 }: { id: string; name?: string; size?: numb
 }
 
 /** Type a name or ticker and pick from the matches. A menu can't hold thousands of companies. */
-export function Picker({ stocks, id, pick }: { stocks: Stock[]; id: string; pick: (s: string) => void }) {
+export function Picker({ stocks, id, pick, label = 'Company' }: { stocks: Stock[]; id: string; pick: (s: string) => void; label?: string }) {
   const now = stocks.find(s => s.symbol === id), [text, setText] = useState<string>(), [at, setAt] = useState(0), box = useId();
   const open = text != null, list = open ? match(stocks, text).slice(0, 7) : [];
   const take = (s?: Stock) => { setText(undefined); setAt(0); if (s && s.symbol !== id) pick(s.symbol); };
-  return <div className="picker"><label htmlFor={box}>Company</label>
+  return <div className="picker"><label htmlFor={box}>{label}</label>
     <input id={box} role="combobox" aria-expanded={open} aria-controls={box + 'l'} aria-autocomplete="list" aria-activedescendant={open && list[at] ? box + at : undefined} autoComplete="off" placeholder="Name or ticker"
       value={text ?? (now ? `${now.name} (${now.symbol})` : '')} onFocus={() => { setText(''); setAt(0); }} onBlur={() => setText(undefined)} onChange={e => { setText(e.target.value); setAt(0); }}
       onKeyDown={e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) setText(''); else setAt(Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); } else if (e.key === 'Enter') { e.preventDefault(); if (open) take(list[at]); } else if (e.key === 'Escape') setText(undefined); }} />
