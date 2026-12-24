@@ -26,6 +26,8 @@ jobs:
         working-directory: site
       - run: npm run build
         working-directory: site
+      - run: npm run build:open
+        working-directory: site
   image:
     runs-on: ubuntu-latest
     steps:

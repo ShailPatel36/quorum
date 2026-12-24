@@ -1,0 +1,8 @@
+/* Only what the public site adds to style.css. */
+.tv{border:1px solid var(--line);border-radius:22px;overflow:hidden;background:var(--raise)}.tv>div:first-child{height:var(--tall)}.tv iframe{display:block}
+.tv .credit{padding:8px 18px 10px;border-top:1px solid var(--line);font-size:15px;color:var(--dim)}
+.quote{margin-bottom:24px}.credit a{color:inherit}
+.docs a{flex:1;display:flex;justify-content:space-between;gap:14px;padding:2px 0}.docs time{color:var(--dim);white-space:nowrap}
+.full{background:var(--wash);border-radius:28px;padding:clamp(26px,4vw,56px)}.full h2{font-size:clamp(28px,3vw,42px);letter-spacing:-.04em}.full p{max-width:62ch;color:var(--dim);font-size:19px;margin-bottom:24px}
+.openpage .facts{grid-template-columns:repeat(4,1fr);margin-top:0}
+@media(max-width:760px){.openpage .facts{grid-template-columns:1fr 1fr}}

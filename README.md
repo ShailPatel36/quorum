@@ -81,6 +81,18 @@ They are set in `Limits` in `quorum/config.py`. My money shows the paper account
 blocked by a loss limit. The address in `quorum/trading.py` is Alpaca's paper account, so it can't reach real money.
 If Alpaca doesn't confirm an order, Quorum doesn't send it again: check your Alpaca account.
 
+## The public site
+
+https://shailpatel36.github.io/quorum/ shows real companies without a server or any keys. Sales, profit and reports come from the
+SEC, and live prices and news come from TradingView's free widgets. It never uses Alpaca or Finnhub data, because their terms
+don't allow showing it to the public. To refresh the figures and build the site into `demo/` (needs `SEC_CONTACT` in `.env`):
+
+    python export_public.py companies
+    python export_public.py search
+    cd site && npm run build:open
+
+Then publish `demo/` to the `gh-pages` branch. Companies whose sales figure looks incomplete at the SEC are left out.
+
 ## Put a demo online
 
 `compose.yaml` runs a public copy with sample data. It reads no keys, has no agents or trading, refuses anything but looking,

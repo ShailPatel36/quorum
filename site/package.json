@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:open": "tsc --noEmit && vite build -c vite.open.config.js",
     "check": "tsc --noEmit"
   },
   "dependencies": {
