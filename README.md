@@ -1,4 +1,38 @@
-# Quorum
+# Quorum Research Desk
+
+Open **Start-Quorum.cmd** in Windows after extracting the ZIP. Install Python 3.10+ first.
+The launcher creates a virtual environment and installs the listed dependencies. Open the address
+printed in the terminal, normally http://localhost:8000. Keep that terminal open. For macOS or
+Linux use the terminal instructions below. No Node build or API keys are needed for sample mode.
+
+## Run a retrieval experiment
+
+1. Search the default revenue question. Click a numbered citation to locate its highlighted passage.
+2. Open **Advanced Search** to compare Keyword, Vector and Hybrid side by side. Expand any result to read the passage. Counts show both candidate pools, including overlap.
+   Only the selected method determines the final ranking. Try changing vector weight and Top K.
+3. Choose a different company or search a UTF-8 TXT or Markdown document. The document replaces
+   company sources for the current search. Remove it to return to market data. The ticker remains
+   a workspace label. The app sends the file to the local Python server for each query, builds an
+   isolated in-memory index and does not log the text or send it to Gemini. Limit 150,000 characters.
+4. Export JSON for the current query, settings, source passages, scores and timing. Treat these
+   exports as sensitive if they include private text.
+
+The desk uses the existing paragraph splitter, BM25 with financial synonyms, weighted GloVe
+windows, and reciprocal rank fusion. A local selector picks sentences covering distinct query
+terms. Local excerpts can be incomplete or miss paraphrases. With GEMINI_API_KEY configured,
+expand Generate a synthesis to request a model answer for company sources. Each point must cite
+a returned passage, supply an exact quote and pass the number and unit check. This checks provenance,
+not meaning. The question and supporting text go to Google and are logged locally in the runs table
+against the chat budget. The public demo disables uploads and generation.
+
+The desk lives in quorum/studio and runs directly under FastAPI. The React market app remains
+at /index.html#home. Run python -m unittest discover -s tests -p test_studio.py for the new tests.
+This standalone package includes the runtime, frontend sources and new tests. Original benchmark
+files and unrelated repository tooling are available in the upstream repository.
+
+Run `python evaluate_studio.py` to compare mean reciprocal rank at 5, recall at 3 and median search time for ten sample questions. This small regression check cannot establish performance on real filings.
+
+## Original market application
 
 A stock research app for US-listed companies. It shows a one-month and a six-month price range for each stock, the
 chance of a rise, and a search over news and filings. It runs on your own computer. Buying, selling, deposits and
@@ -25,6 +59,8 @@ Then open http://localhost:8000. It starts with invented sample companies.
 4. For analyst ratings, results against estimates and the next report date, put a free key from https://finnhub.io in
    `FINNHUB_API_KEY`. The free plan is for personal use and has no price targets. Only the ticker is sent.
 5. Restart. The first run downloads years of weekly prices, which can take several minutes.
+
+Stock snapshots are polled every 15 seconds by default on the server and both pages. Set `QUOTE_REFRESH_SECONDS` (10 to 300) to change this. This is polling, not tick-by-tick streaming. `ALPACA_DATA_FEED=iex` uses the free single-exchange feed; `sip` requires the corresponding Alpaca subscription. Each stock carries the actual provider trade timestamp; prices older than 15 minutes are labeled as last trades, and a missing quote is explicitly labeled as a weekly close. API keys stay on the local Python server.
 
 Never share `.env`. Live prices on Alpaca's free plan come from one exchange, IEX, so they can differ a little
 from other sites.
@@ -81,18 +117,6 @@ They are set in `Limits` in `quorum/config.py`. My money shows the paper account
 blocked by a loss limit. The address in `quorum/trading.py` is Alpaca's paper account, so it can't reach real money.
 If Alpaca doesn't confirm an order, Quorum doesn't send it again: check your Alpaca account.
 
-## The public site
-
-https://shailpatel36.github.io/quorum/ shows real companies without a server or any keys. Sales, profit and reports come from the
-SEC, and live prices and news come from TradingView's free widgets. It never uses Alpaca or Finnhub data, because their terms
-don't allow showing it to the public. To refresh the figures and build the site into `demo/` (needs `SEC_CONTACT` in `.env`):
-
-    python export_public.py companies
-    python export_public.py search
-    cd site && npm run build:open
-
-Then publish `demo/` to the `gh-pages` branch. Companies whose sales figure looks incomplete at the SEC are left out.
-
 ## Put a demo online
 
 `compose.yaml` runs a public copy with sample data. It reads no keys, has no agents or trading, refuses anything but looking,
@@ -104,20 +128,20 @@ Without Docker, never set `QUORUM_PUBLIC` on your own computer: it lets others o
 
 ## How the forecast works
 
-- It learns from trends, price swings and trading volume across all the stocks together.
-- It is tested on past dates using only what was known then.
-- Its view on a stock is used only if it clearly beats two simpler guesses. Otherwise you see the plain range.
+- Every four weeks, the model fits a regularized regression on historical trend, volatility and turnover ranks. It estimates residual quantiles separately for five groups ranked by annual volatility. The 25th and 75th percentiles define the inner range, the 10th and 90th the outer one.
+- The 1, 4, 13 and 26 week forecasts are tested separately. Each test fits only on completed outcomes. After at least eight completed test dates, the model's estimated median is used if its average absolute price error per $100 beats both an unchanged close and a common trend scaled by volatility by more than one standard error of the paired differences for each comparison. Otherwise the point stays at the weekly close, and the ranges and rise frequency use pooled historical returns adjusted for volatility.
+- Forecast Accuracy scores the choices made at each historical date. Each observation counts once in the published errors. Selection weights each date equally. Small improvements may be noise, especially with overlapping windows. Company-level errors appear after 12 observations.
 - Every forecast is saved and scored when its date arrives.
 
-News and filings do not change the forecast itself. The judge's odds are shown beside the model's, and Track record, in Stocks,
-shows whether they turn out closer. An AI can't be tested fairly on the past, so only new verdicts count.
+News and filings do not change the forecast itself. The judge's odds are shown beside the model's, and Forecast Accuracy shows
+whether they turn out closer. An AI can't be tested fairly on the past, so only new verdicts count.
 
 Company facts leave a figure empty when the SEC's data for it is old or incomplete. After a stock split, company value
 and price to earnings can be wrong until the next filing, because the share count is from before the split. Analyst
 views come from Finnhub. Profit against estimates is left out when Finnhub answers for another listing of the company.
 
 A stock whose six-month range would reach past +300% shows "Too unstable to forecast" instead of odds, and can't be used for a
-practice trade. Its forecasts are still saved and scored, so Track record isn't flattered.
+practice trade. Its forecasts are still saved and scored, so Forecast Accuracy isn't flattered.
 
 Known gaps: companies that have since failed are missing from the past data, which flatters the tests. Stocks with
 under a year of history, or very little trading, get no forecast.

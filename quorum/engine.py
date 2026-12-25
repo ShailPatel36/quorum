@@ -4,6 +4,7 @@ import hashlib
 import logging
 import math
 import sqlite3
+from zipfile import BadZipFile
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -38,11 +39,10 @@ class Engine:
         self.floor = settings.min_weekly_dollars
         self.names, self.symbols, self.rows, self.cards, self.quotes = {}, [], {}, {}, {}
         self.weeks, self.closes, self.dollars = [], None, None
-        self.docs, self.read_at, self.problems = {}, {}, {}
+        self.sources, self.source_locks = {}, {}
         self.coin_prices, self.coins_at = {}, None
         self.index = HybridIndex(settings.embeddings)
         self.status, self.done, self.error, self.open, self.quoted = "Starting", 0.0, "", None, None
-        self.lock = asyncio.Lock()
         settings.data.mkdir(exist_ok=True)
         name = "sample" if self.market.sample else "market"
         self.cache = settings.data / f"{name}.npz"
@@ -60,6 +60,10 @@ class Engine:
 
     # Loading -----------------------------------------------------------------------------------
     async def load(self):
+        await self._load_history()
+        await self.refresh_quotes()
+
+    async def _load_history(self):
         self.status, self.done, self.error = "Finding every US company", 0.0, ""
         names = await self.market.companies()
         symbols = sorted(names)
@@ -72,7 +76,7 @@ class Engine:
         else:
             start = date.today() - timedelta(days=int(365.25 * self.s.history_years))
             got = await self.market.history(symbols, start, lambda d: setattr(self, "done", d * .8))
-            if not self.market.sample and len(got[0]):
+            if not self.market.sample and len(got[0]) >= 80:
                 await asyncio.to_thread(self._save, symbols, got)
         weeks, closes, dollars = got
         if len(weeks) < 80:
@@ -83,7 +87,8 @@ class Engine:
         self.names, self.symbols, self.weeks, self.closes, self.dollars = names, symbols, weeks, closes, dollars
         self.rows, self.cards = rows, cards
         self._remember()
-        await self.refresh_quotes()
+        self._base_rows = self._build_rows()
+        self.quotes, self.quoted, self.open = {}, None, None
         self.status, self.done = "Ready", 1.0
 
     def _stamp(self):
@@ -106,13 +111,16 @@ class Engine:
                         if s in symbols:
                             closes[:, symbols.index(s)] *= change
                     return symbols, (f["weeks"].tolist(), closes, f["dollars"])
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, ValueError, BadZipFile, EOFError):
             pass
         return None
 
     def _save(self, symbols, got):
-        np.savez_compressed(self.cache, stamp=self._stamp(), symbols=np.array(symbols), weeks=np.array(got[0]),
+        # An interrupted download or write must not replace a usable cache.
+        pending = self.cache.with_suffix(".pending.npz")
+        np.savez_compressed(pending, stamp=self._stamp(), symbols=np.array(symbols), weeks=np.array(got[0]),
                             closes=got[1], dollars=got[2])
+        pending.replace(self.cache)
 
     def _forecast(self, symbols, closes, dollars):
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -126,11 +134,18 @@ class Engine:
         return {s: r for s, r in rows.items() if len(r) == len(forecast.HORIZONS)}, cards
 
     async def refresh_quotes(self):
-        quotes = await self.market.quotes(self.rows)
-        self.open = await self.market.is_open()
+        symbols = self.rows if self.market.sample else list(dict.fromkeys([*self.rows, "SPY", "QQQ", "DIA"]))
+        quotes = await self.market.quotes(symbols)
+        if self.rows and not self.rows.keys() & quotes.keys():
+            raise RuntimeError("No trades returned by the market feed")
         # Some stocks almost never trade on IEX, so their latest trade there can be years old.
-        self.quotes = {s: q for s, q in {**self.quotes, **quotes}.items() if age(q["at"]) <= OLDEST_QUOTE}
+        self.quotes = {s: q for s, q in {**self.quotes, **quotes}.items() if 0 <= age(q["at"]) <= OLDEST_QUOTE}
         self.quoted = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        try:
+            self.open = await self.market.is_open()
+        except Exception:
+            self.open = None
+            log.warning("Market clock unavailable", exc_info=True)
 
     async def coins(self):
         """Live coin prices, at most a minute old. The sample market has none."""
@@ -142,21 +157,20 @@ class Engine:
         return self.coin_prices
 
     async def run(self):
-        """Keeps going while the app is open: prices each minute, forecasts each new week."""
+        """Keeps going while the app is open: prices on the configured interval, forecasts each new week."""
         loaded = None
         while True:
             try:
                 monday = date.today() - timedelta(days=date.today().weekday())
                 if loaded != (monday, self.resized()):
-                    await self.load()
+                    await self._load_history()
                     loaded = monday, self.resized()
-                else:
-                    await self.refresh_quotes()
+                await self.refresh_quotes()
                 self.error = ""
             except Exception as e:      # shown on the page; the next round tries again
                 log.exception("Update failed")
                 self.error = str(e) if isinstance(e, RuntimeError) else "The market data could not be updated"
-            await asyncio.sleep(60)
+            await asyncio.sleep(60 if self.market.sample else self.s.quote_refresh_seconds)
 
     # Live scorecard ----------------------------------------------------------------------------
     def _remember(self):
@@ -171,9 +185,9 @@ class Engine:
         """How forecasts saved by this app turned out, measured on adjusted prices so splits do not matter."""
         out, at, col = {}, {w: i for i, w in enumerate(self.weeks)}, {s: i for i, s in enumerate(self.symbols)}
         for h, weeks in forecast.HORIZONS.items():
-            saved, inside, due = 0, 0, 0
-            for week, symbol, low, high in self.db.execute(
-                    "SELECT week,symbol,low,high FROM forecasts WHERE horizon=?", (h,)):
+            saved, inside, due, errors = 0, 0, 0, []
+            for week, symbol, low, mid, high in self.db.execute(
+                    "SELECT week,symbol,low,mid,high FROM forecasts WHERE horizon=?", (h,)):
                 saved += 1
                 i, c = at.get(week), col.get(symbol)
                 if i is None or c is None or i + weeks >= len(self.weeks):
@@ -182,7 +196,9 @@ class Engine:
                 if math.isfinite(change):
                     due += 1
                     inside += low <= change <= high
-            out[h] = dict(saved=saved, due=due, inside_pct=round(inside / due * 100, 1) if due else None)
+                    errors.append(abs(change - mid))
+            out[h] = dict(saved=saved, due=due, median_error=round(float(np.median(errors))*100, 2) if errors else None,
+                          inside_pct=round(inside / due * 100, 1) if due else None)
         return out
 
     def outcome(self, week, symbol, horizon):
@@ -201,20 +217,24 @@ class Engine:
 
     # What the pages show ------------------------------------------------------------------------
     def state(self):
-        return dict(sample=self.market.sample, status=self.status, done=round(self.done, 3), error=self.error,
-                    open=self.open, quoted=self.quoted, week=self.weeks[-1] if self.weeks else None,
+        benchmarks = {k: self.quotes[k] for k in ("SPY", "QQQ", "DIA")
+                      if k in self.quotes and age(self.quotes[k]["at"]) <= OLDEST_QUOTE}
+        return dict(benchmarks=benchmarks, sample=self.market.sample, status=self.status, done=round(self.done, 3), error=self.error,
+                    open=self.open, quoted=self.quoted, data_source="sample" if self.market.sample else "alpaca",
+                    data_feed=None if self.market.sample else self.s.quote_feed, refresh_seconds=self.s.quote_refresh_seconds, week=self.weeks[-1] if self.weeks else None,
                     found=len(self.names), forecast=len(self.rows), cards=self.cards,
                     live=self.live_score() if self.rows else {}, judge=self.judge_score() if self.rows else {}, filings=self.market.sample or bool(self.s.sec_contact),
                     chat=self.helper.model is not None, paper=self.desk.broker is not None, public=self.s.public)
 
-    def table(self):
+    def _build_rows(self):
+        """Weekly history, turnover and forecasts stay fixed between model runs."""
         col = {s: i for i, s in enumerate(self.symbols)}
         out = []
         for s, r in self.rows.items():
-            q, last = self.quotes.get(s, {}), float(self.closes[-1, col[s]])
+            last = float(self.closes[-1, col[s]])
             line = self.closes[-26:, col[s]]
             item = dict(symbol=s, name=self.names[s], line=[round(float(c), 2) for c in line if math.isfinite(c)],
-                        sector=getattr(self.market, "kind", {}).get(s), price=round(q.get("price", last), 2), day=q.get("day"), base=round(last, 2), wild=self.wild(s))
+                        sector=getattr(self.market, "kind", {}).get(s), base=round(last, 2))
             for h, f in r.items():
                 item[h] = [round(last * (1 + f["low"]), 2), round(last * (1 + f["mid"]), 2),
                            round(last * (1 + f["high"]), 2), round(f["up"], 3), round(f["score"], 4)]
@@ -224,15 +244,41 @@ class Engine:
         opinion = self.cards["1m"]["method"] == "model"
         return sorted(out, key=lambda x: -x["1m"][4] if opinion else -x["traded"])
 
+    def table(self, symbol=None):
+        out = []
+        for row in getattr(self, "_base_rows", ()):
+            if symbol and row["symbol"] != symbol:
+                continue
+            q = self.quotes.get(row["symbol"], {})
+            seconds = age(q["at"]) if q else math.inf
+            if seconds > OLDEST_QUOTE:
+                q = {}
+            out.append(dict(row, wild=self.wild(row["symbol"]), price=round(q.get("price", row["base"]), 2), day=q.get("day"),
+                            price_at=q.get("at"), price_stale=not self.market.sample and seconds > 900,
+                            price_source="sample" if self.market.sample else ("alpaca" if q else "weekly_close")))
+        return out
+
     async def stock(self, symbol):
+        result = self.stock_history(symbol)
+        price = self.quotes.get(symbol, {}).get("price", result["history"][-1][1])
+        (facts, note), (views, missing) = await asyncio.gather(self._facts(symbol, price), self.analysts.read(symbol))
+        result.update(facts={**facts, **views}, note=". ".join(n for n in (note, missing) if n))
+        return result
+
+    def stock_history(self, symbol):
         i = self.symbols.index(symbol)
         path = [(w, round(float(c), 2)) for w, c in zip(self.weeks[-78:], self.closes[-78:, i]) if math.isfinite(c)]
         year = self.closes[-52:, i]
         moves = np.diff(np.log(year))
-        price = self.quotes.get(symbol, {}).get("price", float(self.closes[-1, i]))
-        (facts, note), (views, missing) = await asyncio.gather(self._facts(symbol, price), self.analysts.read(symbol))
-        facts, note = {**facts, **views}, ". ".join(n for n in (note, missing) if n)
-        return dict(symbol=symbol, name=self.names[symbol], history=path, facts=facts, note=note, low=round(float(np.nanmin(year)), 2),
+        base = float(self.closes[-1, i])
+        diagnostics = {h: dict(record=f.get("record"), middle=[round(base * (1 + f[k]), 2) for k in ("q25", "q75")])
+                       for h, f in self.rows[symbol].items() if "q25" in f}
+        for item in diagnostics.values():
+            r = item["record"]
+            if r:
+                item["record"] = dict(r, replay=[[self.weeks[t], p, v] for t, p, v in r["replay"]])
+        return dict(symbol=symbol, name=self.names[symbol], history=path, diagnostics=diagnostics,
+                    facts={}, note="Loading company financials...", low=round(float(np.nanmin(year)), 2),
                     high=round(float(np.nanmax(year)), 2), swing=round(float(np.nanstd(moves)) * 100, 1))
 
     async def _facts(self, symbol, price):
@@ -241,35 +287,38 @@ class Engine:
         except asyncio.TimeoutError:
             return {}, "Company facts are taking too long. Try again in a minute"
 
-    async def news(self, symbol):
-        """The feed for one company, newest first."""
-        await self.read(symbol)
+    async def news(self, symbol, headlines=False):
+        _, docs, note = await self.read(symbol, headlines, build=False)
         tone = getattr(self.market, "tone", lambda title: None)
         items = [dict(title=d.title, kind=d.kind, text=brief(d.text), published=d.published, url=d.url, tone=tone(d.title))
-                 for d in self.docs[symbol]]
-        return dict(items=sorted(items, key=lambda x: x["published"], reverse=True)[:40], note=self.problems[symbol])
+                 for d in docs if not headlines or d.kind == "news"]
+        return dict(items=sorted(items, key=lambda x: x["published"], reverse=True)[:40], note=note)
 
-    # Search ------------------------------------------------------------------------------------
-    async def read(self, symbol):
-        """Fetch news and filings for one company, at most every half hour, and index them."""
-        now = datetime.now(timezone.utc)
-        async with self.lock:
-            if symbol in self.read_at and now - self.read_at[symbol] < timedelta(minutes=30):
-                return
-            docs, problem = await self.market.documents(symbol)
-            self.docs[symbol], self.problems[symbol], self.read_at[symbol] = docs, problem, now
-            while len(self.docs) > 40:            # keeps the index small and quick
-                oldest = min(self.docs, key=self.read_at.get)
-                for d in (self.docs, self.problems, self.read_at):
-                    d.pop(oldest, None)
-            fresh = HybridIndex(self.s.embeddings, self.index)
-            await asyncio.to_thread(fresh.build, [d for ds in self.docs.values() for d in ds])
-            self.index = fresh
+    async def read(self, symbol, headlines=False, build=True):
+        """Share concurrent reads of one company without blocking unrelated tickers."""
+        key = symbol, headlines
+        async with self.source_locks.setdefault(key, asyncio.Lock()):
+            stamp, index, docs, note = self.sources.get(key, (None, None, None, None))
+            now = datetime.now(timezone.utc)
+            if not stamp or now - stamp >= timedelta(minutes=5 if headlines else 30):
+                if headlines and hasattr(self.market, "headlines"):
+                    docs, note = await self.market.headlines(symbol), ""
+                else:
+                    docs, note = await self.market.documents(symbol)
+                stamp, index = now, None
+            if build and index is None:
+                index = HybridIndex(self.s.embeddings, self.index)
+                await asyncio.to_thread(index.build, docs)
+            self.sources.pop(key, None)
+            self.sources[key] = stamp, index, docs, note
+            if len(self.sources) > 40:
+                self.sources.pop(next(iter(self.sources)))
+            return index, docs, note
 
     async def search(self, query, symbol, mode):
-        await self.read(symbol)
-        results = await asyncio.to_thread(self.index.search, query, symbol, 6, mode)
-        return dict(results=results, sources=len(self.docs[symbol]), note=self.problems[symbol])
+        index, docs, note = await self.read(symbol)
+        results = await asyncio.to_thread(index.search, query, symbol, 6, mode)
+        return dict(results=results, sources=len(docs), note=note)
 
     async def research(self, symbol):
         """Runs the research agent. It is given this company's name and documents, and nothing else."""

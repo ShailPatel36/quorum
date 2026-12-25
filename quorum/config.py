@@ -51,11 +51,19 @@ class Settings:
     history_years: float = 10
     min_weekly_dollars: float = 5e6
     embeddings: str = "local"
+    quote_feed: str = "iex"
+    quote_refresh_seconds: int = 15
     port: int = 8000
     data: Path = ROOT / "data"
     limits: Limits = Limits()
     public: bool = False          # a view-only demo: sample data, no keys, no agents, no trading
     hosts: tuple = LOCAL
+
+    def __post_init__(self):
+        if self.quote_feed not in ("iex", "sip"):
+            raise ValueError("ALPACA_DATA_FEED must be iex or sip")
+        if not 10 <= self.quote_refresh_seconds <= 300:
+            raise ValueError("QUOTE_REFRESH_SECONDS must be between 10 and 300")
 
     @property
     def sample(self):
@@ -75,4 +83,5 @@ def from_env():
                     chat_per_day=int(get("CHAT_PER_DAY", "50")),
                     history_years=float(get("HISTORY_YEARS", "10")),
                     min_weekly_dollars=float(get("MIN_WEEKLY_DOLLARS", "5000000")),
-                    embeddings=get("QUORUM_EMBEDDINGS", "local"), port=int(get("PORT", "8000")))
+                    embeddings=get("QUORUM_EMBEDDINGS", "local"), quote_feed=get("ALPACA_DATA_FEED", "iex"),
+                    quote_refresh_seconds=int(get("QUOTE_REFRESH_SECONDS", "15")), port=int(get("PORT", "8000")))

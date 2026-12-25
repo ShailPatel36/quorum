@@ -101,6 +101,12 @@ def read(raw, today=None):
         return None
     newest = (sales or income)[-1]
     out = dict(growth=None, margin=None, earned=_year(common) if common else None, quarters=[])
+    if income and income[-1]["end"] == newest["end"]:
+        out["net_income"] = _year(income)
+    out["revenue"] = _year(sales)
+    debt = _rows(gaap, "LongTermDebtNoncurrent", "USD").get((None, newest["end"]))
+    if debt and debt["accn"] == newest["accn"]:
+        out["noncurrent_debt"] = debt["val"]
     if sales:
         end = _day(newest["end"])
         before = [q for q in sales if 350 <= (end - _day(q["end"])).days <= 380]
@@ -111,6 +117,13 @@ def read(raw, today=None):
             out["margin"] = round(profit / year * 100, 1)
         if year:
             out["quarters"] = [[_day(q["end"]).strftime("%b %Y"), round(q["val"] / 1e9, 4), None] for q in sales[-4:]]
+    if sales:
+        by_end = {row["end"]: row for row in income}
+        out["financial_history"] = [
+            dict(period=row["end"], revenue=row["val"],
+                 income=by_end.get(row["end"], {}).get("val"),
+                 url=f"https://www.sec.gov/Archives/edgar/data/{int(raw.get('cik') or 0)}/{row['accn'].replace('-', '')}/")
+            for row in sales[-8:]]
     out["shares"], shares_at = _shares(raw, today, newest)
     link = f"https://www.sec.gov/Archives/edgar/data/{int(raw.get('cik') or 0)}/{newest['accn'].replace('-', '')}/"
     out["source"] = dict(form=newest["form"], filed=newest["filed"], period=newest["end"], shares_at=shares_at, url=link)

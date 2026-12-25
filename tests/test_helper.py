@@ -66,7 +66,7 @@ def test_every_lookup_works(tmp_path):
         else dict(found=True, answer="Yes.", uses=["E1"])))[1]))
     got = asyncio.run(e.ask(f"Tell me about {name}", ""))
     given = json.loads(calls[-1]["input"].split("JSON:\n", 1)[1])["evidence"]
-    assert {"Forecast", "Company facts", "Analyst views", "Track record", "Word list", "How the app works"} <= {g["what"] for g in given}
+    assert {"Forecast", "Company facts", "Analyst views", "Forecast Accuracy", "Word list", "How the app works"} <= {g["what"] for g in given}
     assert any(g["what"] in ("News", "Company report") for g in given)
     assert got["symbol"] == s and got["checked"]
 

@@ -49,7 +49,8 @@ async def company(engine, symbol, gate):
     async with gate:
         try:
             await engine.research(symbol)
-            out["good"] = any("climbing" in d.title for d in engine.docs[symbol])
+            _, docs, _ = await engine.read(symbol)
+            out["good"] = any("climbing" in d.title for d in docs)
             claims = {f"C{i}": c for i, c in enumerate(engine.agents(symbol)["run"]["claims"], 1)}
             out["claims"] = len(claims)
             model = engine.researcher.model

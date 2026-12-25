@@ -1,11 +1,16 @@
 // Everything the pages read. The app asks its own server; the online preview reads a saved sample.
+export type Horizon = "1w" | "1m" | "3m" | "6m";
 export type Forecast = [low: number, mid: number, high: number, up: number, score: number];
 export type Stock = {
   symbol: string; name: string; price: number; day: number | null; base: number; line: number[]; sector: string | null;
-  '1m': Forecast; '6m': Forecast; traded: number; wild?: boolean;
+  price_at?: string | null; price_source?: string; price_stale?: boolean;
+  '1w': Forecast; '1m': Forecast; '3m': Forecast; '6m': Forecast; traded: number; wild?: boolean;
 };
 export type Reason = [text: string, source: string];
 export type Facts = {
+  activity?: {form:string; date:string; url:string}[];
+  financial_history?: {period:string; revenue:number; income:number|null; url:string}[];
+  revenue?: number | null; net_income?: number | null; noncurrent_debt?: number;
   sector: string; value: number | null; pe: number | null; loss: boolean; growth: number | null; margin: number | null; report: string;
   quarters: [name: string, made: number, expected: number | null][];
   source: { form: string; filed: string; period: string; shares_at: string | null; url: string };
@@ -13,7 +18,8 @@ export type Facts = {
   earnings: [quarter: string, made: number, expected: number][];
   bull: Reason[]; bear: Reason[];
 };
-export type Detail = { symbol: string; name: string; history: [string, number][]; low: number; high: number; swing: number; facts: Partial<Facts>; note?: string };
+type ErrorRecord = { replay?: [string,number,number][]; tests: number; median_error: number; within_5_pct: number };
+export type Detail = { diagnostics?: Partial<Record<Horizon, { middle: [number,number]; record: ErrorRecord | null }>>; symbol: string; name: string; history: [string, number][]; low: number; high: number; swing: number; facts: Partial<Facts>; note?: string };
 export type Story = { title: string; kind: string; text: string; published: string; url: string; tone: 'good' | 'bad' | null };
 export type Claim = { claim: string; quote: string; leaning: 'good' | 'bad' | 'neutral'; title: string; kind: string; published: string; url: string };
 export type Side = { points: { text: string; sources: { quote: string; title: string; published: string; url: string }[] }[]; dropped: number };
@@ -24,11 +30,13 @@ export type Plan = { id: number | null; order: { qty: number; limit_price: numbe
 export type Paper = { ready: false } | { ready: true; halted: boolean; open: boolean; account: { equity: number; cash: number; day_start: number }; used: number; most: number;
   positions: { symbol: string; qty: number; value: number; gain: number; paid: number }[]; orders: { id: string; symbol: string; side: string; qty: number; value: number | null; status: string }[] };
 export type Answered = { text: string; checked: string[]; symbol: string | null; order: { side: 'buy' | 'sell'; amount: number; unit: 'shares' | 'dollars' } | null };
-export type Card = { method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
+export type Card = Partial<ErrorRecord> & { calls?: number; direction_pct?: number | null; dates?: number; central_pct?: number; mean_error?: number; flat_error?: number; method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
 export type State = {
+  filings?: boolean; data_source?: string; data_feed?: string; refresh_seconds?: number;
   sample: boolean; open?: boolean | null; quoted?: string | null; status: string; done: number; error: string; week: string | null; forecast: number; found: number;
-  cards: Record<'1m' | '6m', Card>;
+  benchmarks?: Record<string,{price:number; day:number|null; at:string}>; cards: Record<Horizon, Card>;
   chat?: boolean; paper?: boolean; public?: boolean;
+  live?: Partial<Record<Horizon, { saved: number; due: number; median_error?: number | null; inside_pct: number | null }>>;
   judge?: Partial<Record<'1m' | '6m', { saved: number; due: number; gain_pct: number | null }>>;
 };
 export type Hit = { id: string; title: string; text: string; kind: string; published: string; keyword_rank: number | null; vector_rank: number | null };
@@ -45,12 +53,15 @@ async function ask<T>(path: string, method = 'GET', send?: unknown): Promise<T> 
   return body;
 }
 
+let connected = false;
 export async function connect(): Promise<State> {
   try {
     const s = await ask<State>('state');
     if (!s.cards) throw new Error();
+    connected = true;
     return s;
   } catch {
+    if (connected) throw new Error("Connection interrupted. Showing saved prices while Quorum reconnects.");
     const r = await fetch('./preview.json');
     if (!r.ok) throw new Error('Quorum is not answering. Check that it is still running, then reload.');
     preview = await r.json();
@@ -58,8 +69,20 @@ export async function connect(): Promise<State> {
   }
 }
 export const getStocks = async () => preview ? preview.stocks : ask<Stock[]>('stocks');
-export const getStock = async (s: string) => preview ? preview.stock[s] : ask<Detail>('stock/' + s);
-export const getNews = async (s: string) => preview ? preview.news[s] : ask<{ items: Story[]; note: string }>('news/' + s);
+function recent<T>(load: (s: string, quick: boolean) => Promise<T>) {
+  const cache = new Map<string, {until: number; result: Promise<T>}>();
+  return (s: string, quick = false) => {
+    const key = s + '/' + quick, entry = cache.get(key);
+    if (entry && entry.until > Date.now()) return entry.result;
+    const result = load(s, quick);
+    cache.set(key, {until: Date.now() + 30000, result});
+    if (cache.size > 80) cache.delete(cache.keys().next().value!);
+    result.catch(() => { if (cache.get(key)?.result === result) cache.delete(key); });
+    return result;
+  };
+}
+export const getStock = recent(async (s, quick) => preview ? preview.stock[s] : ask<Detail>('stock/' + s + (quick ? '?history_only=true' : '')));
+export const getNews = recent(async (s, quick) => preview ? preview.news[s] : ask<{ items: Story[]; note: string }>('news/' + s + (quick ? '?headlines=true' : '')));
 export const getResearch = (s: string) => ask<Research>('research/' + s);
 export const runResearch = (s: string) => ask<Research>('research/' + s, 'POST');
 export const runJudge = (s: string) => ask<Research>('judge/' + s, 'POST');
@@ -78,7 +101,7 @@ export async function search(symbol: string, q: string, mode: string): Promise<H
 export type Coin = { id: string; name: string; short: string; price: number; color: string; day?: number | null };
 // Round, made-up prices for the sample market. With real stocks they are replaced by live ones, or not shown at all.
 export const COINS: Coin[] = [
-  { id: 'BTC', name: 'Bitcoin', short: 'BTC', price: 50000, color: '#a85a08' },
+  { id: 'BTC', name: 'Bitcoin', short: 'BTC', price: 50000, color: '#b86a10' },
   { id: 'ETH', name: 'Ethereum', short: 'ETH', price: 2500, color: '#5160c4' },
   { id: 'SOL', name: 'Solana', short: 'SOL', price: 100, color: '#7b3fa6' },
 ];

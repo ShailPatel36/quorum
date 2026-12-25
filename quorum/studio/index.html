@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research desk · Quorum</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/studio/desk.css">
+<script src="/studio/theme.js"></script>
+<script type="module" src="/studio/desk.js"></script>
+<script src="/navigation.js" defer></script>
+</head>
+<body>
+<header><div class="wrap row">
+<div class="quorum-brand"><button class="quorum-back" type="button" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><a class="brand" href="/index.html#dashboard">Quorum</a></div>
+<nav class="row" aria-label="Main"><a href="/index.html#dashboard">Dashboard</a><a href="/index.html#stocks">Stocks</a><a aria-current="page" href="#desk">Research</a><a href="/index.html#news">News</a><a href="/index.html#money">Portfolio</a><a href="/index.html#funds">Money</a><a href="/index.html#ask">Ask AI</a></nav>
+<button id="theme" type="button" class="theme" aria-label="Switch theme"></button>
+</div></header>
+<main class="wrap" id="desk">
+<section class="market-status" aria-label="Market data connection">
+<div class="row"><span id="feed-label">Checking market connection</span><span id="status">Connecting...</span><span id="feed-detail"></span></div>
+<details id="connect-data" hidden><summary>Connect real market data</summary><p>Add your Alpaca paper API key and secret to the local <code>.env</code> file, then restart Quorum. Use <code>ALPACA_DATA_FEED=iex</code> for the free IEX feed or <code>sip</code> with a consolidated-data subscription.</p><a href="https://app.alpaca.markets/paper/dashboard/overview" target="_blank" rel="noopener noreferrer">Get Alpaca API keys</a></details>
+</section>
+<div class="row heading"><h1>Research desk</h1><div class="row actions"><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+<button id="upload" hidden>＋ Add document</button><button id="export" disabled>↓ &nbsp; Export JSON</button></div></div>
+<div id="docbar" hidden><span id="filename"></span> · Local search only <button id="remove">Remove</button></div>
+<form id="search" class="panel">
+<div class="row query">
+<button id="company" type="button" disabled>Loading…</button>
+<textarea rows="1" id="q" aria-label="Research question" required maxlength="300">How did revenue change and what was the gross margin?</textarea>
+<button class="primary" id="run" disabled><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search</button>
+</div>
+<details id="advanced">
+<summary>Advanced Search <span id="settings"></span></summary>
+<div class="row filters">
+<div class="row tabs" role="group" aria-label="Retrieval mode"><button type="button" aria-pressed="true" data-mode="hybrid">Hybrid</button><button type="button" data-mode="keyword">Keyword</button><button type="button" data-mode="vector">Vector</button></div>
+<select id="kind" aria-label="Source type"><option value="all">All sources</option><option value="filing">Filings</option><option value="news">News</option></select>
+<select id="limit" aria-label="Passage limit"><option value="3">Top 3</option><option selected value="5">Top 5</option><option value="10">Top 10</option></select>
+<label id="balance" class="row">Vector weight <input type="range" id="weight" min=".1" max="2" step=".1" value=".6"><output id="ratio">0.6</output></label>
+</div>
+<div id="comparison" aria-live="polite"></div>
+</details>
+</form>
+<div class="row ideas"><span>Try asking</span><button data-q="How much cash and long-term debt does the company have?">Cash &amp; debt</button><button data-q="How much revenue comes from one customer?">Customer exposure</button><button data-q="What did management say about orders and deliveries?">Order trends</button><button data-q="How did revenue change and what was the gross margin?">Revenue &amp; margins</button><button data-q="What growth opportunities and risks are reported for this company?">Growth &amp; risks</button></div>
+
+<div id="message" role="status">Loading company data…</div>
+<progress id="loading" aria-label="Market preparation" max="1" hidden></progress>
+<div class="grid">
+<section><div id="answer"></div><div id="evidence"></div></section>
+<aside><div id="profile"></div><div id="coverage" hidden></div><div id="trace"></div></aside>
+</div>
+<footer>Quorum &nbsp; / &nbsp; Research only. Check original sources before making financial decisions.</footer>
+</main>
+<dialog><div class="row"><h2>Choose a company</h2><button id="close" aria-label="Close">✕</button></div><input type="search" id="find" aria-label="Filter companies" placeholder="Company or ticker" autofocus><div id="options"></div></dialog>
+<nav class="mobile" aria-label="Sections">
+<a href="/index.html#dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H3Z"/></svg>Home</a><a href="/index.html#stocks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-8M21 20H3"/></svg>Stocks</a><a href="#desk" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h4"/></svg>Research</a><a href="/index.html#money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15a1 1 0 0 1 1 1v10H5a1 1 0 0 1-1-1zM4 7l11-3v3M16 13h1"/></svg>Portfolio</a>
+<details id="more"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</summary><div><a href="/index.html#news">News</a><a href="/index.html#crypto">Crypto</a><a href="/index.html#funds">Money</a><a href="/index.html#ask">Ask AI</a></div></details>
+</nav>
+</body></html>

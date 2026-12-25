@@ -1,0 +1,30 @@
+.candles{margin:24px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.candle-tools,.candle-tools>div,.candle-values,.candle-dates{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.candle-tools,.candle-dates{justify-content:space-between}
+.candle-tools>div{gap:3px}
+.candle-tools h2{margin:0}
+.candles button{font:inherit;font-weight:550;color:inherit;min-width:36px;padding:9px 10px;border:0;border-radius:10px;background:transparent;cursor:pointer}
+.candles button:hover{background:var(--off)}
+.candles button[aria-pressed=true]{background:var(--up);color:var(--onup)}
+.candles button:disabled{opacity:.4;cursor:default}
+.candle-values,.candle-dates,.candles small,.candle-area>div{color:var(--dim)}
+.candle-values{margin:16px 0 6px}
+.candle-values b{color:var(--ink)}
+.candle-area{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.candle-area svg{width:100%;height:clamp(210px,28vw,350px);touch-action:pan-y;cursor:crosshair}
+.candle-area>div{display:flex;flex-direction:column;justify-content:space-between;padding:0;align-self:center;position:relative;top:-9%;height:76%;font-size:12px}
+.candle-dates{font-size:12px;margin:4px 0 14px}
+.candles{--study:light-dark(#4d53ad,#acb7ff);--scale-width:74px}
+.candle-area{grid-template-columns:minmax(0,1fr) var(--scale-width)}
+.study-tools,.study-legend{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}
+.study-tools button{background:var(--bg);border:1px solid var(--line);min-height:40px}
+.study-help,.study-legend,.study-chart{font-size:13px;color:var(--dim)}
+.study-legend{gap:6px 16px;margin-bottom:8px}
+.study-legend:empty,.study-help:empty{display:none}
+.study-help:not(:empty){margin-top:10px}
+.study-legend b,.study-chart b{color:var(--ink)}
+.study-chart{border-top:1px solid var(--line);padding:10px 0}
+.study-chart svg{display:block;width:calc(100% - var(--scale-width) - 10px);height:86px;margin-top:6px;overflow:visible}
+.candles button:focus-visible,.candles svg:focus-visible{outline:2px solid var(--study);outline-offset:2px}
+@media(max-width:640px){.candles{--scale-width:54px}.study-tools button{min-height:44px}.study-tools{gap:6px}}
+@media(max-width:640px){.candles.card{padding:14px}.candles button{min-width:31px;padding:9px 6px}.candles{font-size:12px}.candle-values{gap:4px 10px}.candle-values>b{width:100%}.candle-area>div{font-size:10px}}

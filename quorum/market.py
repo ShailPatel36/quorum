@@ -86,15 +86,20 @@ class Alpaca:
         self.s = settings
         self.http = client or httpx.AsyncClient(timeout=40)
         self.headers = {"APCA-API-KEY-ID": settings.key, "APCA-API-SECRET-KEY": settings.secret}
-        self.ciks, self.next_call, self.reports = None, 0.0, {}
+        self.ciks, self.next_call, self.reports = None, {}, {}
+        self.stories, self.story_locks = {}, {}
         self.split_list, self.splits_at = [], None
 
     async def _get(self, url, params=None, headers=None, gap=.32):
+        provider = "sec" if headers else "alpaca"
+        if provider == "sec":
+            gap = .2
         for attempt in range(5):
-            wait = self.next_call - time.monotonic()       # stays under 200 calls a minute
-            self.next_call = max(self.next_call, time.monotonic()) + gap
-            if wait > 0:
-                await asyncio.sleep(wait)
+            now = time.monotonic()
+            slot = max(self.next_call.get(provider, 0), now)
+            self.next_call[provider] = slot + gap
+            if slot > now:
+                await asyncio.sleep(slot - now)
             try:
                 r = await self.http.get(url, params=params, headers=headers or self.headers)
             except httpx.TransportError:
@@ -147,17 +152,20 @@ class Alpaca:
         return weeks, closes, dollars
 
     async def quotes(self, symbols):
-        """The latest trade on the IEX exchange, which is what Alpaca's free plan covers."""
+        """The latest trade on the configured feed; IEX is available on the free plan."""
         out, symbols, splits = {}, list(symbols), {}
         for symbol, day, change in await self.splits():
             splits.setdefault(symbol, []).append((day, change))
         for i in range(0, len(symbols), 300):
             r = (await self._get(f"{DATA}/v2/stocks/snapshots",
-                                 {"symbols": ",".join(symbols[i:i + 300]), "feed": "iex"})).json()
+                                 {"symbols": ",".join(symbols[i:i + 300]), "feed": self.s.quote_feed})).json()
             for symbol, s in (r.get("snapshots") or r).items():
                 trade, before = (s or {}).get("latestTrade"), (s or {}).get("prevDailyBar")
-                if trade and trade.get("p"):
+                if trade and trade.get("p") and trade.get("t"):
                     close = before.get("c") if before else None
+                    # A thinly traded symbol can have no trade since the prior bar.
+                    if close and (not before.get("t") or trade["t"][:10] <= before["t"][:10]):
+                        close = None
                     for day, change in splits.get(symbol, ()) if close else ():
                         if before["t"][:10] < day <= trade["t"][:10]:
                             close *= change
@@ -196,17 +204,29 @@ class Alpaca:
     async def is_open(self):
         return bool((await self._get(f"{TRADING}/v2/clock")).json()["is_open"])
 
+    async def headlines(self, symbol):
+        async with self.story_locks.setdefault(symbol, asyncio.Lock()):
+            cached = self.stories.get(symbol)
+            if cached and time.monotonic() - cached[0] < 300:
+                return cached[1]
+            docs = await self._news(symbol)
+            self.stories.pop(symbol, None)
+            self.stories[symbol] = time.monotonic(), docs
+            if len(self.stories) > 40:
+                self.stories.pop(next(iter(self.stories)))
+            return docs
+
     async def documents(self, symbol):
-        docs = await self._news(symbol)
-        problem = ""
-        if self.s.sec_contact:
+        async def filings():
+            if not self.s.sec_contact:
+                return [], "Add SEC_CONTACT to .env to include company filings"
             try:
-                docs += await self._filings(symbol)
+                return await self._filings(symbol), ""
             except (httpx.HTTPError, RuntimeError, KeyError, ValueError):
-                problem = "Company filings could not be read just now"
-        else:
-            problem = "Add SEC_CONTACT to .env to include company filings"
-        return docs, problem
+                return [], "Company filings could not be read just now"
+
+        news, (reports, problem) = await asyncio.gather(self.headlines(symbol), filings())
+        return news + reports, problem
 
     async def _news(self, symbol):
         since = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat(timespec="seconds")
@@ -245,6 +265,18 @@ class Alpaca:
                 about = (await self._get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", headers=me)).json()
             except (httpx.HTTPError, RuntimeError, KeyError, ValueError):
                 return {}, "Company facts could not be read just now"
+            if found:
+                recent = about.get("filings", {}).get("recent", {})
+                activity = []
+                for form, day, number, name in zip(*(recent.get(k, []) for k in
+                        ("form", "filingDate", "accessionNumber", "primaryDocument"))):
+                    if form not in {"4", "4/A", "8-K", "10-Q", "10-K", "SC 13G", "SC 13D", "SCHEDULE 13D", "SCHEDULE 13G"} or not name:
+                        continue
+                    link = f"https://www.sec.gov/Archives/edgar/data/{cik}/{number.replace('-', '')}/{name}"
+                    activity.append(dict(form=form, date=day, url=link))
+                    if len(activity) == 12:
+                        break
+                found["activity"] = activity
             if found and about.get("sicDescription"):
                 found["sector"] = about["sicDescription"]
             self.reports[symbol] = kept = (time.monotonic(), found)
@@ -257,17 +289,23 @@ class Alpaca:
             return []
         recent = (await self._get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", headers=me)
                   ).json()["filings"]["recent"]
-        docs, left = [], {"10-K": 1, "10-Q": 1, "8-K": 3}
+        requests, left = [], {"10-K": 1, "10-Q": 1, "8-K": 3}
         for form, day, number, name in zip(recent["form"], recent["filingDate"], recent["accessionNumber"],
                                            recent["primaryDocument"]):
             if not left.get(form) or not name:
                 continue
             left[form] -= 1
             url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{number.replace('-', '')}/{name}"
+            requests.append((url, form, day))
+
+        async def fetch(url, form, day):
             page = await self._get(url, headers=me)
-            for part, body in await asyncio.to_thread(lambda: sections(plain(page.text))):
-                docs.append(Doc(symbol, "filing", f"{form} {day}" + (f", {part}" if part else ""), body, day, url))
-        return docs
+            parts = await asyncio.to_thread(lambda: sections(plain(page.text)))
+            return [Doc(symbol, "filing", f"{form} {day}" + (f", {part}" if part else ""), body, day, url)
+                    for part, body in parts]
+
+        groups = await asyncio.gather(*(fetch(*args) for args in requests))
+        return [doc for group in groups for doc in group]
 
 
 FIRST = ("Helix Nimbus Orchard Solace Bridgeway Larkspur Granite Cobalt Meridian Juniper Harrow Tidewater Copperfield "

@@ -21,9 +21,9 @@ falls to a set level, to limit a loss. Analysts: people who study companies for 
 sell. They rarely say sell. Dividend: part of the profit paid to shareholders. Volatility or swing: how much the price usually moves.
 10-K: a company's yearly report. 10-Q: its quarterly report. 8-K: its report of an important event. Paper trading: practice trades
 with fake money."""
-APP = """Stocks lists every covered stock. Star a company to add it to the Watchlist in Stocks. A stock page has its forecast, facts, news, agents and a buy and sell form. My money is for
-adding and withdrawing pretend money with a demo card or the demo bank, and shows what you own. The helper cannot see your balance,
-holdings or watchlist. Crypto has three coins at made-up prices and no forecast. Search shows how the search works. Track record, in Stocks, shows how past
+APP = """Stocks lists every covered stock. A stock page has its forecast, facts, news, agents and a buy and sell form. My money is for
+adding and withdrawing pretend money with a demo card or the demo bank, and shows what you own. The helper cannot see your balance or
+holdings. Crypto has three coins at made-up prices and no forecast. Advanced Search in Research compares rankings. Forecast Accuracy in Stocks shows how past
 forecasts turned out. The helper can fill in an order, but only you can place it. All money is pretend."""
 NOTHING = "I couldn’t find that in the app’s data. Try asking about one company, its news or its forecast."
 
@@ -98,7 +98,7 @@ class Helper:
             elif what == "app":
                 out.append(("How the app works", APP))
             elif what == "track_record":
-                out.append(("Track record", " ".join(
+                out.append(("Forecast Accuracy", " ".join(
                     f"Forecasts {when} ahead: {c['inside_pct']}% of {c['forecasts']:,} past prices landed inside the range. The goal is 80%."
                     for h, when in (("1m", "1 month"), ("6m", "6 months")) for c in [e.cards[h]])))
             elif not symbol:
@@ -109,12 +109,11 @@ class Helper:
                 if e.wild(symbol):
                     out.append(("Forecast", f"{name} is at {money(price)}. Its price is too unstable to forecast, so the app gives no odds or range."))
                     continue
-                proven = e.cards["6m"]["method"] == "model"
                 out.append(("Forecast", f"{name} is at {money(price)}. " + " ".join(
-                    f"In {when} the model gives a {f['up']:.0%} chance of a higher price, a likely range of {money(last * (1 + f['low']))} "
+                    f"In {when} ({e.cards[h]['method']}, still means unchanged with market-wide odds) the forecast gives a {f['up']:.0%} chance of a higher price, a likely range of {money(last * (1 + f['low']))} "
                     f"to {money(last * (1 + f['high']))} and a middle of {money(last * (1 + f['mid']))}."
                     for h, when in (("1m", "1 month"), ("6m", "6 months")) for f in [e.rows[symbol][h]])
-                    + ("" if proven else " The model has no proven view on single stocks, so this is a plain range.")))
+                    + " All changes are relative to the last weekly close."))
             elif what in ("facts", "analysts"):
                 facts = (await e.stock(symbol))["facts"]
                 if what == "facts":
@@ -178,7 +177,7 @@ class Helper:
             if record["error"]:
                 return False
             uses = [evidence[u][0] for u in answer.uses]
-            company = any(w not in ("Word list", "How the app works", "Track record") for w in uses)
+            company = any(w not in ("Word list", "How the app works", "Forecast Accuracy") for w in uses)
             out.update(text=answer.answer.strip(), checked=list(dict.fromkeys(uses)), symbol=symbol if company else None)
             return True
 

@@ -28,6 +28,12 @@ function load(): Wallet {
   try { const w = JSON.parse(localStorage.getItem(KEY) || ''); if (Number.isInteger(w.cash) && w.owned && w.log && w.sources) return w; } catch { /* first visit, or storage is off */ }
   return fresh();
 }
+// A practice trade in another tab should also update this tab's holdings.
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+  if (event.key !== KEY && event.key !== null) return;
+  state = load();
+  listeners.forEach(f => f());
+});
 function save(next: Wallet) {
   state = next;
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* still works until the page closes */ }

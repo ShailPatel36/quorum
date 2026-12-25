@@ -5,6 +5,7 @@ import pytest
 
 from quorum.config import Settings
 from quorum.engine import WILD, Engine
+from quorum.forecast import HORIZONS
 from quorum.gemini import ModelProblem
 
 
@@ -36,4 +37,4 @@ def test_its_forecasts_are_still_saved_and_scored(engine):
     symbol = next(iter(engine.rows))
     engine.rows[symbol]["6m"]["high"] = 20
     saved = engine.db.execute("SELECT count(*) FROM forecasts WHERE symbol=?", (symbol,)).fetchone()[0]
-    assert saved == 2 and engine.live_score()["6m"]["saved"] == len(engine.rows)
+    assert saved == len(HORIZONS) and engine.live_score()["6m"]["saved"] == len(engine.rows)

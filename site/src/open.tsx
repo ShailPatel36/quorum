@@ -2,10 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { big, longDay, match, sourceName, type Stock } from './data';
-import { Skyline } from './skyline';
-import './style.css';
+import { Skyline } from './open-skyline';
+import './open-style.css';
 import './open.css';
-import { Ghost, Logo, Picker, Pill, Quarters, Spark, Windows } from './ui';
+import { Logo, Picker, Quarters, Spark } from './ui';
+
+export const Ghost = ({ text }: { text: string }) => <div className="ghost"><p className="sr" role="status">{text}</p><i /><i /><i /></div>;
+export const Windows = ({ lit }: { lit: number }) => <div className="windows" role="img" aria-label={`${Math.round(lit)} of 100 windows are lit`}>{Array.from({ length: 100 }, (_, i) => <i key={i} className={i * 37 % 100 < Math.round(lit) ? 'lit' : ''} />)}</div>;
+export const Pill = ({ v, text }: { v: number; text: string }) => <span className={'pill ' + (Math.abs(v) < .0005 ? '' : v > 0 ? 'good' : 'bad')}>{text}</span>;
 
 type Company = { symbol: string; name: string; group: string; chart: string; sales: number; growth: number | null; margin: number | null; profit: number | null;
   quarters: [string, number][]; source: { form: string; filed: string; period: string; url: string }; reports: [form: string, day: string, url: string][] };

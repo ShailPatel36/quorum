@@ -220,18 +220,24 @@ class HybridIndex:
         scores = np.maximum.reduceat(self.matrix @ self.vectors.query(" ".join(rare) or query), self.starts)
         return sorted((i for i in allowed if scores[i] > self.vectors.floor), key=lambda i: (-scores[i], i))
 
-    def search(self, query, symbol=None, limit=6, mode="hybrid", before=None):
+    def search(self, query, symbol=None, limit=6, mode="hybrid", before=None, *, kind=None,
+               weight=None, trace=None):
         """mode is hybrid, keyword or vector. Returns dicts with the rank each side gave.
 
         before (an ISO date) hides anything published on or after it, so a test on a past date cannot peek ahead.
         """
         allowed = [i for i, c in enumerate(self.chunks)
-                   if symbol in (None, c.symbol) and (before is None or c.published[:10] < before[:10])]
+                   if kind in (None, c.kind) and symbol in (None, c.symbol) and (before is None or c.published[:10] < before[:10])]
+        if trace is not None:
+            trace.update(chunks=len(allowed), keyword=0, vector=0, overlap=0, reranked=0)
         if not allowed or not query.strip():
             return []
         keyword = {i: r for r, i in enumerate(self._bm25(query, allowed)[:50], 1)}
         vector = {i: r for r, i in enumerate(self._dense(query, allowed)[:50], 1)}
-        use = {"keyword": [(keyword, 1)], "vector": [(vector, 1)]}.get(mode, [(keyword, 1), (vector, self.MEANING)])
+        if trace is not None:
+            trace.update(keyword=len(keyword), vector=len(vector), overlap=len(keyword.keys() & vector.keys()))
+        weight = self.MEANING if weight is None else weight
+        use = {"keyword": [(keyword, 1)], "vector": [(vector, 1)]}.get(mode, [(keyword, 1), (vector, weight)])
         now, scored = datetime.now(timezone.utc), []
         for i in set().union(*(ranks for ranks, _ in use)):
             score = sum(worth / (self.RRF + ranks[i]) for ranks, worth in use if i in ranks)
@@ -240,8 +246,10 @@ class HybridIndex:
             scored.append((score, i))
         scored.sort(key=lambda x: (-x[0], x[1]))
         judge = getattr(self.vectors, "judge", None)
-        if judge and mode == "hybrid":      # a second model rereads the best few and reorders them
+        if judge and scored and mode == "hybrid":      # a second model rereads the best few and reorders them
             top = scored[:REREAD]
+            if trace is not None:
+                trace["reranked"] = len(top)
             marks = judge.rerank(query, [f"{self.chunks[i].title}. {self.chunks[i].text}" for _, i in top])
             scored = [pair for _, pair in sorted(zip(marks, top), key=lambda x: -x[0])]
         return [dict(asdict(self.chunks[i]), score=round(s, 5), keyword_rank=keyword.get(i),

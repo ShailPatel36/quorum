@@ -1,17 +1,11 @@
-"""The numbers model: a price range and the odds of a rise, for every stock at once.
-
-Weekly prices go in. For each horizon it learns from past dates only, is tested on later dates
-it has not seen, and has to beat two simpler guesses before its opinion on a stock is used:
-  still  the price stays where it is
-  drift  every stock rises at the same small average pace
-If it cannot beat them, the forecast falls back to the simpler guess and says so.
-"""
+"""Weekly stock forecasts with walk-forward selection and point-error diagnostics."""
 from dataclasses import dataclass
 
 import numpy as np
 
-HORIZONS = {"1m": 4, "6m": 26}     # in weeks
+HORIZONS = {"1w": 1, "1m": 4, "3m": 13, "6m": 26}     # in weeks
 QS = np.array([.1, .5, .9])
+BANDS = [.1, .25, .5, .75, .9]
 STEP, WARMUP, RIDGE = 4, 24, 0.02
 NAMES = ["1-month trend", "3-month trend", "6-month trend", "12-month trend",
          "distance from high", "recent swings", "yearly swings", "trading volume"]
@@ -50,7 +44,8 @@ class Fit:
     beta: np.ndarray
     drift: float
     q: dict          # leftover error quantiles for each method
-    spread: dict     # a sample of leftover errors, for the odds of a rise
+    spread: dict     # empirical residuals, for the odds of a rise
+    record: dict | None = None
 
     def center(self, x, method):
         zero = np.zeros(len(x))
@@ -64,11 +59,23 @@ def _fit(past):
     n = len(z)
     beta = np.linalg.solve(x.T @ x / n + RIDGE * np.eye(x.shape[1]), x.T @ inside / n)
     fit = Fit(beta, float(np.mean([p[2].mean() for p in past])), {}, {})
-    for method in ("still", "drift", "model"):
-        left = z - fit.center(x, method)
-        fit.q[method] = np.quantile(left, QS)
-        fit.spread[method] = np.sort(np.random.default_rng(0).choice(left, min(n, 20000), replace=False))
+    # Rank by trailing annual volatility using only the universe at each origin.
+    # Separate residual distributions allow different downside and upside tails.
+    left = z - fit.center(x, "model")
+    bucket = _bucket(x)
+    for group in range(5):
+        values = left[bucket == group]
+        if len(values) < 100:
+            values = left
+        fit.q[group] = np.quantile(values, BANDS)
+        fit.spread[group] = np.sort(values)
+    fit.q["still"] = np.quantile(z, BANDS)
+    fit.spread["still"] = z
     return fit
+
+
+def _bucket(x):
+    return np.clip(((x[:, 6] + .5) * 5).astype(int), 0, 4)
 
 
 def _pinball(actual, low, mid, high):
@@ -80,9 +87,39 @@ def _pinball(actual, low, mid, high):
 
 
 def _quantiles(fit, x, scale, method):
-    c, q = fit.center(x, method), fit.q[method]
-    mid = np.zeros(len(x)) if method == "still" else c * scale
-    return (c + q[0]) * scale, mid, (c + q[2]) * scale
+    center = fit.center(x, method)
+    if method == "model":
+        q = np.stack([fit.q[i] for i in range(5)])[_bucket(x)]
+        return tuple((center + offset) * scale for offset in q[:, [0, 2, 4]].T)
+    lo, _, _, _, hi = fit.q["still"]
+    return min(lo, 0) * scale, center * scale, max(hi, 0) * scale
+
+
+def _middle_half(fit, x, scale, method):
+    if method == "still":
+        return fit.q["still"][1] * scale, fit.q["still"][3] * scale
+    q = np.stack([fit.q[i] for i in range(5)])[_bucket(x)]
+    center = fit.center(x, method)
+    return (center + q[:, 1]) * scale, (center + q[:, 3]) * scale
+
+
+def _select(scores, t, weeks):
+    """Only completed out-of-sample comparisons can influence this decision."""
+    known = [error for origin, error in scores if origin + weeks <= t]
+    if len(known) < 8:
+        return "still"
+    # Avoid switching on a marginal win within normal date-to-date variation.
+    errors = np.asarray(known)
+    gains = errors[:, :2] - errors[:, 2:]
+    margin = gains.std(axis=0, ddof=1) / np.sqrt(len(gains))
+    return "model" if np.all(gains.mean(axis=0) > margin) else "still"
+
+
+def _summary(actual, estimate):
+    # Error measured in dollars per $100 starting value, including big misses.
+    error = np.abs(np.exp(actual) - np.exp(estimate))
+    return dict(tests=len(actual), median_error=round(float(np.median(error))*100, 2),
+                within_5_pct=round(float(np.mean(error <= .05))*100, 1))
 
 
 def train(logc, dollars, weeks, min_dollars):
@@ -96,45 +133,57 @@ def train(logc, dollars, weeks, min_dollars):
         ok = np.isfinite(y)
         scale = vol[ok] * np.sqrt(weeks)
         if ok.sum() >= 5:
-            rows.append((t, x[ok], np.clip(y[ok] / scale, -8, 8), y[ok], scale))
+            rows.append((t, x[ok], np.clip(y[ok] / scale, -8, 8), y[ok], scale, cols[ok]))
     if len(rows) < WARMUP:
         raise ValueError("There is not enough price history to learn from")
-    losses, inside, right, tested = [], [], [], 0
-    for t, x, _, y, scale in rows:
-        past = [r for r in rows if r[0] + weeks <= t]        # outcomes already known on that date
+    scores, results, central = [], [], []
+    for t, x, _, y, scale, cols in rows:
+        past = [r[:3] for r in rows if r[0] + weeks <= t]
         if len(past) < WARMUP:
             continue
-        fit = _fit([(r[0], r[1], r[2]) for r in past])
-        loss = {}
-        for m in ("still", "drift", "model"):
-            low, mid, high = _quantiles(fit, x, scale, m)
-            loss[m] = (_pinball(y, low, mid, high).mean(), np.abs(y - mid).mean(),
-                       ((y >= low) & (y <= high)).mean())
-        losses.append(loss)
-        model = fit.center(x, "model")
-        right.append(np.corrcoef(np.argsort(np.argsort(model)), np.argsort(np.argsort(y)))[0, 1])
-        tested += len(y)
-
-    def beats(a, b):
-        gain = np.array([l[b][0] - l[a][0] for l in losses])
-        if len(gain) < 8 or gain.mean() <= 0:
-            return False
-        # Six-month windows overlap, so count only the independent ones.
-        separate = max(2, len(gain) * min(1, STEP / weeks))
-        return bool(gain.mean() / (gain.std(ddof=1) / np.sqrt(separate) + 1e-12) > 1.64)
-
-    method = "still"
-    if losses and beats("drift", "still"):
-        method = "drift"
-    if losses and beats("model", "drift") and beats("model", "still"):
-        method = "model"
-    mean = lambda m, i: float(np.mean([l[m][i] for l in losses])) if losses else None
-    card = dict(method=method, dates=len(losses), forecasts=tested,
-                gain_pct=round((1 - mean("model", 0) / mean("still", 0)) * 100, 2) if losses else None,
-                used_gain_pct=round((1 - mean(method, 0) / mean("still", 0)) * 100, 2) if losses else None,
-                inside_pct=round(mean(method, 2) * 100, 1) if losses else None,
-                rank_corr=round(float(np.mean(right)), 3) if losses else None)
-    fit = _fit([(r[0], r[1], r[2]) for r in rows])
+        fit = _fit(past)
+        flat = _quantiles(fit, x, scale, "still")
+        model = _quantiles(fit, x, scale, "model")
+        chosen = _select(scores, t, weeks)
+        low, point, high = model if chosen == "model" else flat
+        q25, q75 = _middle_half(fit, x, scale, chosen)
+        central.append((q25 <= y) & (y <= q75))
+        errors = [np.abs(np.exp(y) - np.exp(m)).mean() for m in (flat[1], fit.drift * scale, model[1])]
+        scores.append((t, errors))
+        results.append((cols, y, point, (low <= y) & (y <= high), _pinball(y, low, point, high),
+                        _pinball(y, *flat), _pinball(y, *model)))
+    method = _select(scores, total - 1, weeks)
+    fit = _fit([r[:3] for r in rows])
+    fit.record = {}
+    card = dict(method=method, dates=len(scores), forecasts=0, gain_pct=None, used_gain_pct=None,
+                inside_pct=None, median_error=None, within_5_pct=None, mean_error=None, flat_error=None)
+    if results:
+        columns, actual, estimate, inside, loss, baseline, candidate = map(np.concatenate, zip(*results))
+        card.update(_summary(actual, estimate))
+        card["central_pct"] = round(float(np.concatenate(central).mean()) * 100, 1)
+        card.update(forecasts=len(actual), inside_pct=round(float(inside.mean()) * 100, 1),
+                    mean_error=round(float(np.abs(np.exp(actual)-np.exp(estimate)).mean())*100, 3),
+                    flat_error=round(float(np.abs(np.expm1(actual)).mean())*100, 3))
+        if baseline.sum() > 0:
+            card.update(gain_pct=round(float(1-candidate.sum()/baseline.sum())*100, 2),
+                        used_gain_pct=round(float(1-loss.sum()/baseline.sum())*100, 2))
+        calls = estimate != 0
+        card["calls"] = int(calls.sum())
+        card["direction_pct"] = round(float((np.sign(actual[calls]) == np.sign(estimate[calls])).mean()) * 100, 1) if calls.any() else None
+        origins = np.repeat([t for t, _ in scores], [len(row[0]) for row in results])
+        order = np.argsort(columns, kind="stable")
+        for group in np.split(order, np.flatnonzero(np.diff(columns[order])) + 1):
+            if len(group) >= 12:
+                c = int(columns[group[0]])
+                record = _summary(actual[group], estimate[group])
+                # Reconstruct only the last 12 completed tests, using the close at each origin.
+                sample = group[-12:]
+                start = logc[origins[sample], c].astype(float)
+                prices = np.exp(start + estimate[sample])
+                closes = np.exp(start + actual[sample])
+                record["replay"] = [(int(origins[i]) + weeks, round(float(p), 2), round(float(v), 2))
+                                    for i, p, v in zip(sample, prices, closes)]
+                fit.record[c] = record
     return fit, card
 
 
@@ -145,8 +194,18 @@ def predict(fit, method, logc, dollars, weeks, min_dollars):
         return {}
     scale = vol * np.sqrt(weeks)
     low, mid, high = _quantiles(fit, x, scale, method)
-    center, spread = fit.center(x, method), fit.spread[method]
-    odds = 1 - np.searchsorted(spread, -center, side="right") / len(spread)
+    q25, q75 = _middle_half(fit, x, scale, method)
+    center = fit.center(x, method)
+    if method == "model":
+        odds = np.empty(len(cols))
+        buckets = _bucket(x)
+        for group in range(5):
+            mask = buckets == group
+            spread = fit.spread[group]
+            odds[mask] = 1 - np.searchsorted(spread, -center[mask], side="right") / len(spread)
+    else:
+        odds = np.full(len(cols), np.mean(fit.spread["still"] > 0))
     return {int(c): dict(low=float(np.expm1(l)), mid=float(np.expm1(m)), high=float(np.expm1(h)),
-                         up=float(o), score=float(s))
-            for c, l, m, h, o, s in zip(cols, low, mid, high, odds, center)}
+                         q25=float(np.expm1(a)), q75=float(np.expm1(b)),
+                         up=float(o), score=float(o), record=(fit.record or {}).get(int(c)))
+            for c, l, m, h, o, a, b in zip(cols, low, mid, high, odds, q25, q75)}

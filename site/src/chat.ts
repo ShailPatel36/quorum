@@ -9,7 +9,7 @@ const WORDS: [RegExp, string][] = [
   [/bull|bear/, 'A bull expects the price to rise. A bear expects it to fall. Each stock page shows the best case for both.'],
   [/analyst/, 'Analysts study companies for banks and research firms. They rate each stock buy, hold or sell. They rarely say sell, so treat their view as one opinion.'],
   [/range/, 'The range is where the price should land about 8 times out of 10. It is wide because prices are hard to predict.'],
-  [/withdraw|deposit|add money|bank|card/, 'Open My money. You can add or withdraw pretend money with a demo card or the demo bank. No real payment happens.'],
+  [/withdraw|deposit|add money|bank|card/, 'Open Money. You can add or withdraw simulated cash with a demo card or the demo bank. No real payment happens.'],
 ];
 
 const plain = (s: string) => s.toLowerCase().replace(/[’']/g, '');
@@ -39,7 +39,7 @@ export async function answer(q: string, stocks: Stock[], state: State, last?: St
   }
   if (/how often|right|accura|track/.test(t)) {
     const c = state.cards['6m'];
-    return { text: `On past dates, ${c.inside_pct}% of six-month prices landed inside the forecast range. The goal is 80%.`, checked: ['Track record'] };
+    return { text: `On past dates, ${c.inside_pct}% of six-month prices landed inside the forecast range. The goal is 80%.`, checked: ['Forecast Accuracy'] };
   }
   if (/what (is|are|does)|mean|explain|how do i|where do i/.test(t) || !stock) {
     const hit = WORDS.find(([r]) => r.test(t));
@@ -47,7 +47,7 @@ export async function answer(q: string, stocks: Stock[], state: State, last?: St
   }
   if (!stock) return { text: 'Name a company and I’ll look it up, such as “Is Nimbus Cloud risky?” You can also ask what a word means.', checked: [] };
   if (/news|happen|new\b|latest/.test(t)) {
-    const n = (await getNews(stock.symbol)).items.filter(i => i.kind === 'news').slice(0, 2);
+    const n = (await getNews(stock.symbol, true)).items.filter(i => i.kind === 'news').slice(0, 2);
     return { text: n.length ? n.map(i => `${day(i.published)}: ${i.title}.`).join(' ') : 'I found no recent news.', checked: ['News'], stock };
   }
   const d = (await getStock(stock.symbol)).facts;

@@ -1,19 +1,23 @@
 """The web server. It listens on this computer only, unless it runs as a public demo with no keys."""
 import asyncio
 import time
+from typing import Literal
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import ROOT, from_env
 from .engine import Engine
+from .streaming import mount_market
 from .gemini import ModelProblem
 from .trading import TradeProblem
+from .brief import brief, Query, DocumentQuery, local_document
 
 PER_MINUTE = 120            # requests for data from one visitor, in the public demo
 SAFE = {"Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
@@ -49,6 +53,8 @@ def create(engine):
         task.cancel()
 
     app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
+    mount_market(app, engine)
+    app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=1)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -77,9 +83,31 @@ def create(engine):
     async def state():
         return engine.state()
 
+    table_lock = asyncio.Lock()
+    cached = None
+
     @app.get("/api/stocks")
     async def stocks():
-        return engine.table()
+        nonlocal cached
+        async with table_lock:
+            rows, quotes = getattr(engine, "_base_rows", None), engine.quotes
+            if not cached or cached[0] is not rows or cached[1] is not quotes or time.monotonic() >= cached[2]:
+                response = await asyncio.to_thread(JSONResponse, engine.table())
+                cached = rows, quotes, time.monotonic() + 15, response.body
+            return Response(cached[3], media_type="application/json")
+
+    @app.get("/api/desk")
+    async def desk(symbol: str = "", directory: bool = False):
+        state = engine.state()
+        if not state["forecast"]:
+            return {"state": state}
+        ticker = symbol.upper()
+        if ticker not in engine.rows:
+            ticker = "AAPL" if "AAPL" in engine.rows else next(iter(engine.rows))
+        result = dict(state=state, stock=engine.table(ticker)[0])
+        if directory:
+            result["companies"] = [dict(symbol=s, name=engine.names[s]) for s in engine.rows]
+        return JSONResponse(result)
 
     @app.get("/api/coins")
     async def coins():
@@ -89,13 +117,15 @@ def create(engine):
             raise HTTPException(502, "Coin prices could not be read just now")
 
     @app.get("/api/stock/{symbol}")
-    async def stock(symbol: str):
+    async def stock(symbol: str, history_only: bool = False):
+        if history_only:
+            return engine.stock_history(known(symbol))
         return await engine.stock(known(symbol))
 
     @app.get("/api/news/{symbol}")
-    async def news(symbol: str):
+    async def news(symbol: str, headlines: bool = False):
         try:
-            return await engine.news(known(symbol))
+            return await engine.news(known(symbol), headlines)
         except (httpx.HTTPError, RuntimeError):
             raise HTTPException(502, "The news service did not answer. Try again in a minute")
 
@@ -107,6 +137,30 @@ def create(engine):
             return await engine.search(q, known(symbol), mode)
         except (httpx.HTTPError, RuntimeError):
             raise HTTPException(502, "The news service did not answer. Try again in a minute")
+
+    @app.get("/api/brief")
+    async def extracts(symbol: str, q: str, mode: Literal["hybrid", "keyword", "vector"] = "hybrid",
+                       kind: Literal["all", "filing", "news"] = "all", limit: int = 5, weight: float = .6):
+        if not 1 <= len(q.strip()) <= 300 or not 1 <= limit <= 10 or not .1 <= weight <= 2:
+            raise HTTPException(400, "Check question length, passage count and vector weight")
+        return await run_brief(Query(symbol=known(symbol), q=q.strip(), mode=mode,
+                                     kind=kind, limit=limit, weight=weight), False)
+
+    @app.post("/api/document")
+    async def document(query: DocumentQuery):
+        query.symbol = known(query.symbol)
+        return await asyncio.to_thread(local_document, engine.index, query)
+
+    @app.post("/api/brief")
+    async def generate(query: Query):
+        query.symbol = known(query.symbol)
+        return await run_brief(query, True)
+
+    async def run_brief(query, generate):
+        try:
+            return await brief(engine, query, generate)
+        except (httpx.HTTPError, RuntimeError):
+            raise HTTPException(502, "Could not retrieve company sources. Please retry.")
 
     @app.get("/api/research/{symbol}")
     async def last_research(symbol: str):
@@ -176,6 +230,13 @@ def create(engine):
         engine.desk.resume()
         return await trading(engine.desk.show())
 
+    studio = ROOT / "quorum" / "studio"
+
+    @app.get("/")
+    async def home():
+        return FileResponse(studio / "index.html")
+
+    app.mount("/studio", StaticFiles(directory=studio))
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return app
 
