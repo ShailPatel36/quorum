@@ -9,3 +9,7 @@ tests
 proof
 site/node_modules
 **/__pycache__
+
+*.log
+demo
+.pytest_cache

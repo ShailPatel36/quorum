@@ -271,7 +271,7 @@ class Engine:
         year = self.closes[-52:, i]
         moves = np.diff(np.log(year))
         base = float(self.closes[-1, i])
-        diagnostics = {h: dict(record=f.get("record"), middle=[round(base * (1 + f[k]), 2) for k in ("q25", "q75")])
+        diagnostics = {h: dict(record=f.get("record"), drivers=f.get("drivers", []), middle=[round(base * (1 + f[k]), 2) for k in ("q25", "q75")])
                        for h, f in self.rows[symbol].items() if "q25" in f}
         for item in diagnostics.values():
             r = item["record"]

@@ -24,12 +24,23 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
       - run: npm ci
         working-directory: site
+      - run: node --experimental-strip-types --test site/tests/analytics.test.mjs site/tests/indicators.test.mjs
       - run: npm run build
         working-directory: site
       - run: npm run build:open
         working-directory: site
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/test_browser.py
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t quorum .
+      - run: docker compose -f compose.yaml -f compose.accounts.yaml config --quiet
+        env:
+          SITE: demo.example.com
+          POSTGRES_PASSWORD: onlyForConfigValidation

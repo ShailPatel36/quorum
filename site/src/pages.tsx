@@ -1,7 +1,10 @@
+import { Lab, Scorecard } from './lab';
+import { Health, Screen } from './insights';
+import { defaults, metrics, qualifies, type Filters } from './analytics';
 import { FilingHistory, Replay } from './daily';
 import { Chart } from './Chart';
 import { useLiveStock } from './stream';
-import { Actions, financials } from './workspace';
+import { Actions, financials, useDesk } from './workspace';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reply, type Reply } from './chat';
 import { big, COINS, coinsReady, day, getNews, getResearch, getStock, longDay, match, pct, preview, runCases, runJudge, runResearch, runRisk, sourceName, usd, type Detail, type Research, type State, type Stock, type Story } from './data';
@@ -47,9 +50,10 @@ export function StockPage({ stock, state }: { stock: Stock; state: State }) {
   const f = d?.facts;
   const facts: [string, string][] = d ? [...financials(f), ...(f?.value != null ? [['Company value', big(f.value)]] as [string, string][] : []), ...(f?.pe != null ? [['Price to earnings', String(f.pe)]] as [string, string][] : f?.loss ? [['Price to earnings', 'No profit']] as [string, string][] : []), ...(f?.growth != null ? [['Sales growth', pct(f.growth / 100, 0)]] as [string, string][] : []), ...(f?.margin != null ? [['Profit margin', f.margin + '%']] as [string, string][] : []), ['1-year low', usd(d.low)], ['1-year high', usd(d.high)], ['Usual weekly swing', d.swing + '%'], ...(f?.report ? [['Next report', day(f.report)]] as [string, string][] : [])] : [];
   return <div className="page"><div className="title"><Logo id={s.symbol} name={s.name} size={64} /><div><h1>{s.name}</h1><p className="dim">{s.symbol}{(s.sector ?? f?.sector) && `, ${s.sector ?? f?.sector}`}</p></div><div className="price"><b>{usd(s.price)}</b>{s.day != null && <Change v={s.day} text={`${pct(s.day)} vs prior close`} />}<small className="quote-time">{state.sample ? "Sample price" : s.price_source === "weekly_close" ? "Weekly close / live quote unavailable" : `${s.price_stale ? "Last trade" : "Latest trade"} / ${s.price_at ? new Date(s.price_at).toLocaleString() : "Time unavailable"}`}</small></div></div>
-    <div className="row wrap"><Actions stock={s} report={f?.report} /><a className="btn line-btn" href={"/?symbol=" + encodeURIComponent(s.symbol)}>Open research desk</a><a href="#stocks/accuracy">Forecast Accuracy</a></div>
+    <div className="row wrap"><Actions stock={s} report={f?.report} />{state.accounts && <a href={"#journal-"+s.symbol}>Journal</a>}<a className="btn line-btn" href={"/?symbol=" + encodeURIComponent(s.symbol)}>Open research desk</a><a href="#stocks/accuracy">Forecast Accuracy</a></div>
     {err && <p className="problem">{err}</p>}
     <Chart stock={s} state={state} status={status} />
+    {!preview && <Lab key={s.symbol} stock={s} sample={state.sample}/>}
     <div className="with-side"><div>
       <section className="card">{s.wild ? <><h2>Too unstable to forecast</h2><p>This price has swung so much that a six-month range would reach past four times the last weekly close. That tells you nothing useful, so there are no odds here.</p></> : <>
         <h2>Price forecast</h2>
@@ -62,6 +66,8 @@ export function StockPage({ stock, state }: { stock: Stock; state: State }) {
             <div className="row wrap"><strong>{usd(mid)}</strong>{active ? <Change v={mid/s.base-1} text={pct(mid/s.base-1,2)} /> : <span>Unchanged baseline</span>}</div>
             <small>{active ? 'Estimated median' : 'No reliable edge over a simple forecast'}</small>
             <Line a={active ? 'Chance of a rise' : 'Market-wide rise rate'} b={Math.round(up*100)+'%'}/>
+            {!!info?.drivers?.length && <details className="drivers"><summary>What influenced the estimate?</summary>{info.drivers.map(([name,value])=><Line key={name} a={name} b={(value>0?'+':'')+value.toFixed(2)}/>)}
+              <small>Largest model terms in log-return percentage points. These exclude the shared trend and calibration adjustment.</small></details>}
             {info && <Line a="50% range" b={usd(info.middle[0])+' to '+usd(info.middle[1])}/>}
             <Line a="80% range" b={usd(low)+' to '+usd(high)}/>
             {record ? <p className="small">{s.symbol} &middot; In {record.tests} historical tests, the median miss was <b>{usd(record.median_error)} per $100</b> of starting price. {record.within_5_pct}% missed by $5 or less.</p> : d && <small>Fewer than 12 historical tests available for this stock.</small>}
@@ -69,6 +75,7 @@ export function StockPage({ stock, state }: { stock: Stock; state: State }) {
           </div>;
         })}</div></>}
         {d ? <Fan stock={s} detail={d} /> : <p className="wait dim" role="status">{err ? 'The chart could not be loaded.' : 'Loading the chart'}</p>}<small className="dim">{s.wild ? 'Past prices only.' : <>The dotted line connects estimates. The darker band targets 50% of outcomes and the wider band targets 80%. <a href="#stocks/accuracy">Check historical accuracy</a></>}</small></section>
+      <Health stock={s} facts={f}/>
       <h2>Fundamentals &amp; price history</h2>{!state.sample && !state.filings && !state.public && <p className="dim">Set SEC_CONTACT in .env and restart for reported financials.</p>}<dl className="facts">{facts.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
       {f?.source && <p className="small dim">Sales and profit come from the <a href={f.source.url} target="_blank" rel="noopener noreferrer">{f.source.form} filed {longDay(f.source.filed)}</a>, up to {longDay(f.source.period)}. Growth compares the latest quarter with a year earlier. Profit margin covers four quarters.{f.source.shares_at && ` Shares counted ${longDay(f.source.shares_at)}.`}</p>}{d?.note && <p className="small dim">{d.note}</p>}
       {f && <FilingHistory facts={f}/>}
@@ -84,15 +91,22 @@ export function StockPage({ stock, state }: { stock: Stock; state: State }) {
 
 export function Stocks({ stocks, state, accuracy }: { stocks: Stock[]; state: State; accuracy: boolean }) {
   const saved = history.state?.stockFilters;
+  const {prefs}=useDesk();
+  const [filters,filter]=useState<Filters>(()=>({...defaults,...saved?.filters}));
+  const measures=useMemo(()=>new Map(stocks.map(s=>[s.symbol,metrics(s.line)])),[stocks]);
   const [q, setQ] = useState<string>(saved?.q ?? ''), opinion = state.cards['6m'].method === 'model';
   const [sort, setSort] = useState<string>(saved?.sort ?? (opinion ? 'odds' : 'traded'));
   const [kind, setKind] = useState<string>(saved?.kind ?? ''), [n, setN] = useState<number>(saved?.n ?? 25);
   useEffect(() => {
-    if (location.hash === '#stocks') history.replaceState({...history.state, stockFilters: {q, sort, kind, n}}, '');
-  }, [q, sort, kind, n]);
+    if (location.hash === '#stocks') history.replaceState({...history.state, stockFilters: {q, sort, kind, n, filters}}, '');
+  }, [q, sort, kind, n, filters]);
   const kinds = useMemo(() => [...new Set(stocks.map(s => s.sector).filter(x => x != null))].sort(), [stocks]);
-  const rows = useMemo(() => { const wide = (s: Stock) => (s['6m'][2] - s['6m'][0]) / s.base, by: Record<string, (a: Stock, b: Stock) => number> = { odds: (a, b) => b['6m'][3] - a['6m'][3], traded: (a, b) => b.traded - a.traded, day: (a, b) => (b.day ?? -9) - (a.day ?? -9), fall: (a, b) => (a.day ?? 9) - (b.day ?? 9), calm: (a, b) => wide(a) - wide(b), name: (a, b) => a.name.localeCompare(b.name) };
-    const some = match(stocks, q).filter(s => !kind || s.sector === kind); return q.trim() ? some : [...some].sort((a, b) => (sort === 'odds' || sort === 'calm') && !!a.wild !== !!b.wild ? (a.wild ? 1 : -1) : by[sort](a, b)); }, [stocks, q, sort, kind]);
+  const rows = useMemo(() => { const wide = (s: Stock) => (s['6m'][2] - s['6m'][0]) / s.base, by: Record<string, (a: Stock, b: Stock) => number> = { odds: (a, b) => b['6m'][3] - a['6m'][3], traded: (a, b) => b.traded - a.traded, day: (a, b) => (b.day ?? -9) - (a.day ?? -9), fall: (a, b) => (a.day ?? 9) - (b.day ?? 9), calm: (a, b) => wide(a) - wide(b), name: (a, b) => a.name.localeCompare(b.name),
+      month: (a,b)=>(measures.get(b.symbol)!.month??-Infinity)-(measures.get(a.symbol)!.month??-Infinity),
+      swing: (a,b)=>(measures.get(a.symbol)!.volatility??Infinity)-(measures.get(b.symbol)!.volatility??Infinity) };
+    const some = match(stocks, q).filter(s => (!kind || s.sector === kind) && qualifies(s, measures.get(s.symbol)!, filters, prefs.watch.includes(s.symbol)));
+    const exact=q.trim().toUpperCase();
+    return some.sort((a, b) => a.symbol===exact ? -1 : b.symbol===exact ? 1 : (sort === 'odds' || sort === 'calm') && !!a.wild !== !!b.wild ? (a.wild ? 1 : -1) : by[sort](a, b)); }, [stocks, q, sort, kind, filters, measures, prefs.watch]);
   return <div className="page">
     <div className="stock-heading">
       <h1>{accuracy ? 'Forecast Accuracy' : state.sample ? 'All stocks' : 'US stocks'}</h1>
@@ -102,9 +116,12 @@ export function Stocks({ stocks, state, accuracy }: { stocks: Stock[]; state: St
         <a href="#stocks/accuracy" aria-current={accuracy ? 'page' : undefined}>Forecast Accuracy</a>
       </nav>
     </div>
-    {accuracy ? <ForecastAccuracy state={state} /> : <><p className="lead">{stocks.length.toLocaleString('en-US')} companies. {state.quoted && !state.sample && `Prices checked ${new Date(state.quoted).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`} Estimates start at the last weekly close. Open a stock to see ranges and historical errors.</p><div className="filters"><label>Find a company<input type="search" value={q} onChange={e => { setQ(e.target.value); setN(25); }} autoComplete="off" placeholder="Name or ticker" /></label><label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}>{opinion && <option value="odds">Highest odds, 6 months</option>}<option value="traded">Most traded</option><option value="day">Biggest gain today</option><option value="fall">Biggest fall today</option><option value="calm">Narrowest range</option><option value="name">Name</option></select></label>{kinds.length > 0 && <label>Industry<select value={kind} onChange={e => { setKind(e.target.value); setN(25); }}><option value="">All</option>{kinds.map(k => <option key={k}>{k}</option>)}</select></label>}</div>
-    <table className={opinion ? 'odds' : ''}><thead><tr><th>Company</th><th>Price</th><th>Change</th><th className="w2">6 months</th><th className="w1">4-week estimate</th><th className="w1">26-week estimate</th>{opinion && <><th className="w0">Odds, 1 month</th><th>Odds, 6 months</th></>}</tr></thead><tbody>{rows.slice(0, n).map(s => <tr key={s.symbol}><td><a href={'#stock-' + s.symbol}><Logo id={s.symbol} name={s.name} size={42} /><span><b>{s.name}</b><small>{s.symbol}{s.sector && `, ${s.sector}`}</small></span></a></td><td>{usd(s.price)}{!state.sample && s.price_stale && <small className="price-note" title={s.price_at ? new Date(s.price_at).toLocaleString() : "No recent quote"}>{s.price_source === "weekly_close" ? "Weekly close" : "Last trade"}</small>}</td><td>{s.day == null ? '–' : <Change v={s.day} text={pct(s.day)} />}</td><td className="w2"><Spark line={s.line} up={s.line[s.line.length - 1] >= s.line[0]} /></td>{s.wild ? <><td className="w1 dim" colSpan={2}>Too unstable to forecast</td>{opinion && <><td className="w0">–</td><td><small>Too unstable</small></td></>}</> : <><td className="w1">{usd(s['1m'][1])}<small>{state.cards['1m'].method === 'model' ? pct(s['1m'][1]/s.base-1) : 'Unchanged'}</small></td><td className="w1">{usd(s['6m'][1])}<small>{state.cards['6m'].method === 'model' ? pct(s['6m'][1]/s.base-1) : 'Unchanged'}</small></td>{opinion && <><td className="w0"><Odds v={s['1m'][3]} /></td><td><Odds v={s['6m'][3]} /></td></>}</>}</tr>)}</tbody></table>
-    {!rows.length && <p className="empty">No company matches that. Try a shorter name or a ticker.</p>}{rows.length > n && <button type="button" className="btn line-btn" onClick={() => setN(n + 50)}>Show more ({(rows.length - n).toLocaleString('en-US')} left)</button>}</>}</div>;
+    {accuracy ? <ForecastAccuracy state={state} /> : <><div className="filters lookup-row"><label>Find a company<input type="search" value={q} onChange={e => { setQ(e.target.value); setN(25); }} autoComplete="off" placeholder="Name or ticker" /></label><label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}>{opinion && <option value="odds">Highest odds, 6 months</option>}<option value="traded">Most traded</option><option value="day">Biggest gain today</option><option value="fall">Biggest fall today</option><option value="month">Highest 4-week return</option><option value="swing">Lowest weekly volatility</option><option value="calm">Narrowest range</option><option value="name">Name</option></select></label>{kinds.length > 0 && <label>Industry<select value={kind} onChange={e => { setKind(e.target.value); setN(25); }}><option value="">All</option>{kinds.map(k => <option key={k}>{k}</option>)}</select></label>}</div>
+    <Screen filters={filters} sample={state.sample} set={f=>{filter(f);setN(25)}} reset={()=>{filter(defaults);setKind('');setQ('');setN(25);setSort(opinion?'odds':'traded')}} rows={rows} total={stocks.length}/>
+    <p className="dim small">{state.quoted && !state.sample && `Prices checked ${new Date(state.quoted).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`} Estimates use weekly closes.</p>
+    <table className={opinion ? 'odds' : ''}><thead><tr><th>Company</th><th>Price</th><th>Change</th><th className="w2">26 closes</th><th className="w1">4-week estimate</th><th className="w1">26-week estimate</th>{opinion && <><th className="w0">Odds, 1 month</th><th>Odds, 6 months</th></>}</tr></thead><tbody>{rows.slice(0, n).map(s => <tr key={s.symbol}><td><a href={'#stock-' + s.symbol}><Logo id={s.symbol} name={s.name} size={42} /><span><b>{s.name}</b><small>{s.symbol}{s.sector && `, ${s.sector}`}</small></span></a></td><td>{usd(s.price)}{!state.sample && s.price_stale && <small className="price-note" title={s.price_at ? new Date(s.price_at).toLocaleString() : "No recent quote"}>{s.price_source === "weekly_close" ? "Weekly close" : "Last trade"}</small>}</td><td>{s.day == null ? '–' : <Change v={s.day} text={pct(s.day)} />}
+        <small>{sort==='swing' || filters.swing ? 'Vol '+(measures.get(s.symbol)!.volatility==null?'--':(100*measures.get(s.symbol)!.volatility!).toFixed(1)+'%') : '4w '+(measures.get(s.symbol)!.month==null?'--':pct(measures.get(s.symbol)!.month!))}</small></td><td className="w2"><Spark line={s.line} up={s.line[s.line.length - 1] >= s.line[0]} /></td>{s.wild ? <><td className="w1 dim" colSpan={2}>Too unstable to forecast</td>{opinion && <><td className="w0">–</td><td><small>Too unstable</small></td></>}</> : <><td className="w1">{usd(s['1m'][1])}<small>{state.cards['1m'].method === 'model' ? pct(s['1m'][1]/s.base-1) : 'Unchanged'}</small></td><td className="w1">{usd(s['6m'][1])}<small>{state.cards['6m'].method === 'model' ? pct(s['6m'][1]/s.base-1) : 'Unchanged'}</small></td>{opinion && <><td className="w0"><Odds v={s['1m'][3]} /></td><td><Odds v={s['6m'][3]} /></td></>}</>}</tr>)}</tbody></table>
+    {!rows.length && <p className="empty">No matches. Try clearing filters or changing the company name.</p>}{rows.length > n && <button type="button" className="btn line-btn" onClick={() => setN(n + 50)}>Show more ({(rows.length - n).toLocaleString('en-US')} left)</button>}</>}</div>;
 }
 
 export function News({ stocks, pick }: { stocks: Stock[]; pick: (s: string) => void }) {
@@ -160,7 +177,7 @@ function ForecastAccuracy({ state }: { state: State }) {
         const card = state.cards[h], live = state.live?.[h];
         const gain = card.used_gain_pct;
         return <section key={h} className="card">
-          <h2>{durations[h]} ahead</h2>
+          <h2>{durations[h]} ahead</h2><Scorecard card={card}/>
           <small>{card.method === 'model' ? 'Current method: volatility-adjusted model' : 'Current method: unchanged price'}</small>
           <div className="coverage-value">{card.median_error == null ? 'Pending' : usd(card.median_error)}</div>
           <p>Median miss per $100</p>

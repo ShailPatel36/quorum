@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compareHistory, defaults, health, metrics, qualifies, scenario } from '../src/analytics.ts';
+
+test('weekly windows are based on changes between closes',()=>{
+  const line=Array.from({length:26},(_,i)=>100+i);
+  const m=metrics(line);
+  assert.equal(m.month,125/121-1);
+  assert.equal(m.quarter,125/112-1);
+  assert.ok(m.volatility>0 && m.trend>0);
+  assert.equal(metrics([10,11,12,13]).month,null);
+  assert.equal(metrics(Array(13).fill(20)).volatility,null);
+});
+test('screening combines filters and excludes missing values when needed',()=>{
+  const m=metrics(Array(26).fill(10));
+  const s={price:10,day:null,traded:5000000};
+  const f={...defaults,min:'10',max:'10',turnover:'5',swing:'0',scope:'watch'};
+  assert.ok(qualifies(s,m,f,true));
+  assert.ok(!qualifies(s,m,f,false));
+  assert.ok(!qualifies(s,m,{...f,direction:'down'},true));
+  assert.ok(!qualifies(s,metrics([]),f,true));
+  assert.ok(!qualifies(s,m,{...f,min:'11'},true));
+});
+test('health requires coverage, caps extremes and excludes nonpositive earnings multiples',()=>{
+  const line=Array(26).fill(100);
+  assert.equal(health(line,{}).score,null);
+  assert.equal(health(line,{growth:50,margin:40,pe:-4}).count,4);
+  assert.equal(health(line,{growth:50,margin:40,pe:5}).score,90);
+  assert.equal(health([],{growth:50,margin:40,pe:5}).score,null);
+});
+test('simulations leave cash fixed and block unavailable quotes',()=>{
+  const rows=[{id:'X',value:100},{id:'BTC',coin:true,value:50}];
+  const s=scenario(rows,200,-20,10);
+  assert.equal(s.total,335);
+  assert.equal(s.change,-15);
+  assert.equal(s.changes[0].id,'X');
+  assert.equal(rows[0].value,100);
+  assert.equal(scenario([{id:'X'}],200,-10,-20),null);
+});
+
+test('SPY comparison excludes cash flows and waits for real prices',()=>{
+  const points=compareHistory([
+    {date:'1',equity:100,profit:10,spy:50},
+    {date:'2',equity:170,profit:20,spy:60},
+    {date:'3',equity:170,profit:20},
+    {date:'4',equity:120,profit:20,spy:60},
+  ]);
+  assert.equal(points.length,3);
+  assert.equal(points[1].portfolio,10);
+  assert.equal(points[1].spy,20);
+  assert.equal(points[2].spy,20);
+});

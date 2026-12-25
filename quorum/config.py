@@ -58,6 +58,8 @@ class Settings:
     limits: Limits = Limits()
     public: bool = False          # a view-only demo: sample data, no keys, no agents, no trading
     hosts: tuple = LOCAL
+    accounts: bool = True
+    database_url: str = field(default="", repr=False)
 
     def __post_init__(self):
         if self.quote_feed not in ("iex", "sip"):
@@ -76,7 +78,11 @@ def from_env():
     public = get("QUORUM_PUBLIC") == "1"
     mine = lambda key: "" if public else get(key)       # a public demo never even reads the keys
     extra = tuple(h.strip().lower() for h in get("QUORUM_HOSTS").split(",") if h.strip()) if public else ()
-    return Settings(key=mine("ALPACA_PAPER_KEY"), secret=mine("ALPACA_PAPER_SECRET"), public=public, hosts=LOCAL + extra,
+    accounts = get("QUORUM_ACCOUNTS", "0" if public else "1") == "1"
+    database = get("QUORUM_DATABASE_URL") if accounts else ""
+    if accounts and public and not database:
+        raise ValueError("Hosted accounts require QUORUM_DATABASE_URL")
+    return Settings(accounts=accounts, database_url=database, key=mine("ALPACA_PAPER_KEY"), secret=mine("ALPACA_PAPER_SECRET"), public=public, hosts=LOCAL + extra,
                     sec_contact=mine("SEC_CONTACT"), finnhub_key=mine("FINNHUB_API_KEY"), gemini_key=mine("GEMINI_API_KEY"),
                     gemini_model=get("GEMINI_MODEL", "gemini-helium"), research_per_day=int(get("RESEARCH_PER_DAY", "20")),
                     chat_model=get("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite"),

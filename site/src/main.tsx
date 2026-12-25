@@ -1,3 +1,4 @@
+import { Journal } from './lab';
 import { SearchShortcut } from './daily';
 import { StrictMode, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -10,6 +11,7 @@ import { Change, Logo, Picker } from './ui';
 
 import { Workspace, Dashboard, Compare } from './workspace';
 import './workspace.css';
+import './insights.css';
 const LINKS = [['dashboard', 'Dashboard'], ['stocks', 'Stocks'], ['research', 'Research'], ['news', 'News'], ['money', 'Portfolio'], ['funds', 'Money'], ['ask', 'Ask AI']] as const;
 const TABS: [string, string, string][] = [['dashboard', 'Home', 'M3 10L12 3L21 10V21H3Z'], ['stocks', 'Stocks', 'M4 20V11M10 20V4M16 20v-8M21 20H3'], ['research', 'Research', 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h4'], ['money', 'Portfolio', 'M4 7h15a1 1 0 0 1 1 1v10H5a1 1 0 0 1-1-1zM4 7l11-3v3M16 13h1'], ['more', 'More', 'M5 12h.01M12 12h.01M19 12h.01']];
 const page = () => {
@@ -77,10 +79,11 @@ function App() {
   }, [at, !!stocks.length]);
   const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = stock || at.startsWith('stocks/') || at === 'crypto' ? 'stocks' : at;
   const researchUrl = stock ? '/?symbol=' + encodeURIComponent(stock.symbol) : '/';
-  const heading = at === 'stocks/compare' ? 'Compare stocks' : at === 'crypto' ? 'Crypto' : at === 'stocks/accuracy' ? 'Forecast Accuracy' : stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1];
+  const heading = at.startsWith('journal') ? 'Research journal' : at === 'stocks/compare' ? 'Compare stocks' : at === 'crypto' ? 'Crypto' : at === 'stocks/accuracy' ? 'Forecast Accuracy' : stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1];
   useEffect(() => { document.title = heading ? heading + ' | Quorum' : 'Quorum'; }, [heading]);
   let body;
-  if (!state || !stocks.length) body = <div className="page"><h1>{err ? 'Something is in the way' : state && !state.forecast ? state.status : 'Opening Quorum'}</h1>{state && !state.forecast && <div className="meter"><i style={{ width: state.done * 100 + '%' }} /></div>}<p className="lead">{err || (state?.forecast ? 'Loading the latest prices.' : 'The first run on real data reads years of prices, so it can take several minutes.')}</p></div>;
+  if (!state || !stocks.length) body = <div className="page"><h1>{err ? 'Something is in the way' : state && !state.forecast ? state.status : 'Opening Quorum'}</h1>{state && !state.forecast && <div className="meter"><i style={{ width: state.done * 100 + '%' }} /></div>}<p className="lead" role="status">{err || (!state || state.forecast ? 'Loading the latest prices.' : 'Preparing weekly price history and forecasts.')}</p>{!err && <div className="skeleton" aria-hidden="true"><i/><i/><i/><i/></div>}</div>;
+  else if (state.accounts && (at==='journal'||at.startsWith('journal-'))) body=<Journal stocks={stocks} symbol={at.slice(8)}/>;
   else if (at === 'dashboard') body = <Dashboard stocks={stocks} state={state} />;
   else if (at === 'stocks/compare') body = <Compare stocks={stocks} state={state} />;
   else if (stock) body = <StockPage stock={stock} state={state} />;
@@ -88,6 +91,6 @@ function App() {
   return <><header><div className="quorum-brand">{at !== 'dashboard' && <button className="quorum-back" type="button" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>}<a className="word" href="#dashboard">Quorum</a></div><nav aria-label="Main">{LINKS.map(([h, t]) => <a key={h} href={h === 'research' ? researchUrl : '#' + h} aria-current={here === h ? 'page' : undefined}>{t}</a>)}</nav><SearchShortcut stocks={stocks} /><button type="button" className="theme" onClick={flip} aria-label={other} title={other}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={dark ? 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400' : 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z'} /></svg><span>{dark ? 'Light' : 'Dark'}</span></button></header>
     <MarketStatus state={state} />{err && stocks.length > 0 && <p className="banner" role="status">{err}</p>}<Workspace key={state?.sample ? "demo" : "market"} stocks={stocks} state={state}><TradeNotifications><main key={at}>{body}</main></TradeNotifications></Workspace>
     <footer>{state?.sample && 'Sample data and invented companies. '}Forecasts can be wrong. This is not financial advice.</footer>
-    <nav className="tabs" aria-label="Sections">{TABS.map(([h, t, d]) => { const a = <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{t}</>; return h === 'more' ? <button key={h} type="button" aria-expanded={more} onClick={() => setMore(!more)}>{a}</button> : <a key={h} href={h === "research" ? researchUrl : "#" + h} aria-current={here === h ? "page" : undefined}>{a}</a>; })}{more && <div className="more"><a href="#crypto">Crypto</a>{LINKS.filter(([h]) => ['news', 'funds', 'ask'].includes(h)).map(([h, t]) => <a key={h} href={'#' + h}>{t}</a>)}</div>}</nav></>;
+    <nav className="tabs" aria-label="Sections">{TABS.map(([h, t, d]) => { const a = <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{t}</>; return h === 'more' ? <button key={h} type="button" aria-expanded={more} onClick={() => setMore(!more)}>{a}</button> : <a key={h} href={h === "research" ? researchUrl : "#" + h} aria-current={here === h ? "page" : undefined}>{a}</a>; })}{more && <div className="more">{state?.accounts && <a href="#journal">Journal</a>}<a href="#crypto">Crypto</a>{LINKS.filter(([h]) => ['news', 'funds', 'ask'].includes(h)).map(([h, t]) => <a key={h} href={'#' + h}>{t}</a>)}</div>}</nav></>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

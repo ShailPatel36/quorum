@@ -1,0 +1,48 @@
+name: Deploy Quorum demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: quorum-production
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest && python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types --test site/tests/*.test.mjs
+      - name: Build and verify the keyless container
+        run: |
+          docker build -t "quorum:$GITHUB_SHA" .
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 "quorum:$GITHUB_SHA"
+          for i in {1..60}; do
+            if [ "$(docker inspect --format='{{.State.Health.Status}}' smoke)" = healthy ]; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/api/state | python -c 'import json,sys; s=json.load(sys.stdin); assert s["public"] and s["sample"] and not s["accounts"] and s["forecast"] > 0'
+          docker stop smoke
+      - name: Transfer tested image to the configured Docker host
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          HOST_KEY: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          trap 'rm -f ~/.ssh/id_ed25519' EXIT
+          docker save "quorum:$GITHUB_SHA" | gzip | ssh -o BatchMode=yes "$HOST" docker load
+          ssh -o BatchMode=yes "$HOST" "cd /opt/quorum && QUORUM_IMAGE=quorum:$GITHUB_SHA docker compose up -d --no-build --wait --wait-timeout 180"

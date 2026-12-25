@@ -1,0 +1,87 @@
+.dashboard>.row:first-child{margin-bottom:22px}
+.dashboard>.row h1,.screen h2,.stress h2,.health h2{margin:0}
+.dashboard .benchmarks{gap:12px;margin-bottom:20px}
+.dashboard .benchmarks>div{border:1px solid var(--line);border-radius:18px;padding:15px 18px;background:color-mix(in srgb,var(--card) 42%,var(--bg))}
+.dashboard .benchmarks>div>div{margin-top:6px;font-variant-numeric:tabular-nums}
+.dashboard .benchmarks>div small{color:var(--dim)}
+.dashboard .deskgrid .balance{background:linear-gradient(120deg,var(--side) 45%,var(--sidecard))}
+.tune,.chipset button,.screen button,.widget-edit button{font:inherit;font-size:14px;font-weight:550;cursor:pointer}
+.tune,.chipset button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:50px;padding:10px 15px;min-height:42px}
+.tune{display:inline-flex;align-items:center;gap:7px}
+.tune svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none}
+.tune:hover,.chipset button:hover{border-color:var(--up)}
+.tune[aria-expanded=true],.chipset button[aria-pressed=true]{background:var(--up);color:var(--onup);border-color:var(--up)}
+.widget-edit,.screen{background:color-mix(in srgb,var(--card) 65%,var(--bg));padding:clamp(16px,2vw,26px);border:1px solid var(--line);border-radius:22px;margin:16px 0 20px}
+.widget-edit .chipset,.screen .chipset{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.screen .row>b{font-size:15px;font-variant-numeric:tabular-nums}
+.screen-meta{display:flex;align-items:center;gap:8px 16px;margin-top:14px;flex-wrap:wrap}
+.screen-meta small{color:var(--dim);max-width:78ch;flex:1 1 360px;font-size:14px}
+.screen button:disabled{opacity:.6;cursor:default}
+.screen-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px;margin:20px 0 12px}
+.screen-fields label{color:var(--dim);font-size:14px}
+.screen-fields input,.screen-fields select{display:block;margin-top:5px;width:100%;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;font:inherit;font-size:16px;padding:10px;min-height:46px}
+.health,.stress{margin:22px 0}
+.health-body{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(14px,3vw,36px);align-items:center;margin-block:22px}
+.score,.score>div{display:grid;place-items:center;align-content:center;border-radius:50%}
+.score{width:130px;height:130px}
+.score>div{width:110px;height:110px;background:var(--bg)}
+.score b{font-size:38px;letter-spacing:-.045em;font-weight:550;line-height:1.2}
+.measure{display:grid;grid-template-columns:132px minmax(30px,1fr) 60px;align-items:center;gap:12px;font-size:14px;margin:10px 0}
+.measure>b{text-align:right;font-variant-numeric:tabular-nums}
+.measure>div,.measure i{background:var(--line);height:7px;border-radius:5px}
+.measure i{background:var(--up);display:block}
+.health summary{cursor:pointer;color:var(--up);font-size:15px}
+.health details p{font-size:14px;color:var(--dim)}
+.stress-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(18px,4vw,54px);align-items:center}
+.stress label{display:block;margin-bottom:14px}
+.stress label span{display:flex;justify-content:space-between}
+.stress input{width:100%;height:26px;accent-color:var(--up);display:block;margin:5px 0}
+.stress-value{background:var(--card);padding:20px;border-radius:18px}
+.stress-value strong{font-weight:550;display:block;font-size:clamp(26px,3vw,42px);letter-spacing:-.04em;overflow-wrap:anywhere}
+.stress-value small{margin-top:5px}
+.candles .expand-chart{border:1px solid var(--line);background:var(--bg);margin-left:10px}
+.candles.wide-chart,.candles:fullscreen{position:fixed;inset:0;z-index:999;width:100%;height:100dvh;overflow:auto;margin:0;border-radius:0;background:var(--bg);padding:clamp(14px,2vw,36px)}
+.wide-chart .candle-area svg{height:clamp(250px,56vh,900px)}
+body:has(.wide-chart){overflow:hidden}
+.skeleton{display:grid;grid-template-columns:3fr 2fr;gap:18px}
+.skeleton i,.chart-loading{display:block;background:linear-gradient(108deg,var(--card) 35%,var(--line) 50%,var(--card) 65%);background-size:240% 100%;border-radius:20px;height:150px;animation:loading-wave 1.6s linear infinite}
+.skeleton i:nth-child(n+3){height:320px}
+.chart-loading{display:grid;place-items:center;height:265px}
+@keyframes loading-wave{to{background-position:-240% 0}}
+@media(prefers-reduced-motion:reduce){.skeleton i,.chart-loading{animation:none}}
+@media(max-width:720px){
+  .stress-grid,.health-body{grid-template-columns:minmax(0,1fr)}
+  .score{justify-self:center}
+  .measure{grid-template-columns:118px 1fr 55px;gap:6px;font-size:13px}
+  .screen-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+  .dashboard .benchmarks{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .dashboard .benchmarks>div{padding:12px}
+  .screen .chipset button,.widget-edit .chipset button{font-size:13px;padding:8px 11px}
+  .tune{padding:8px 12px}
+  .screen-fields label{font-size:13px}
+  .skeleton{grid-template-columns:1fr}
+}
+
+.lookup-row.filters label:first-child{flex:1 1 260px}
+.lookup-row.filters label{min-width:0}
+.active-filters{display:block;margin-top:12px;font-size:14px;color:var(--dim)}
+.screen-meta:empty{display:none}
+@media(max-width:640px){
+  .filters.lookup-row{margin-top:16px;gap:10px}
+  .lookup-row.filters label:first-child{flex-basis:100%}
+  .lookup-row.filters label:not(:first-child){flex:1 1 40%}
+  .lookup-row.filters select{padding-inline:9px}
+  .screen{padding:14px;margin:14px 0}
+  .screen h2{font-size:18px}
+  .screen .row>b{font-size:13px;color:var(--dim)}
+  .screen .chipset{gap:6px;margin-top:10px}
+  .screen .chipset button{min-height:38px}
+}
+
+.fund-check{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.fund-check h3{font-size:17px;margin:0}
+.fund-check small{display:block;color:var(--dim);margin-top:8px;font-size:14px}
+.fund-check .btn{padding:9px 15px}
+.fund-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:center;text-align:right;border-bottom:1px solid var(--line);padding:12px 0;font-size:clamp(12px,1.4vw,16px);font-variant-numeric:tabular-nums;text-decoration:none;overflow-wrap:anywhere}
+.fund-row>*:first-child{text-align:left}
+a.fund-row:hover{color:var(--up)}

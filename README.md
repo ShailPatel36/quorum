@@ -5,6 +5,31 @@ The launcher creates a virtual environment and installs the listed dependencies.
 printed in the terminal, normally http://localhost:8000. Keep that terminal open. For macOS or
 Linux use the terminal instructions below. No Node build or API keys are needed for sample mode.
 
+## Explore the market workspace
+
+Open `/index.html#dashboard` on the running server. **Customize** controls which dashboard
+panels appear in this browser. Hiding the alerts panel leaves existing alert rules active.
+
+- **Stocks → Filters** screens the full list by price, daily move, weekly returns, volatility,
+  trend, dollar volume and watchlist membership. Save filters keeps one market filter set in
+  this browser. The financial check separately loads up to ten matches in the current sort
+  order and applies the P/E, sales growth and profit margin limits to that group only.
+- On a company page, **Stock health** shows the inputs, thresholds and coverage behind its
+  illustrative score. At least four measures are required. The score does not forecast returns.
+- **Portfolio** simulates hypothetical stock and crypto moves without modifying holdings.
+  The SPY chart compares dollar gains on active days with available prices. It accounts for
+  net cash movements at the next observed price and excludes ETF dividends.
+
+Run the client calculation tests with Node 22.6+ from the repository root using
+`node --experimental-strip-types --test site/tests/analytics.test.mjs site/tests/indicators.test.mjs`.
+
+For an isolated browser check, build the frontend with `npm run build` in `site` first.
+From the repository root, install the optional test dependencies with
+`python -m pip install pytest playwright` and run `python -m playwright install chromium`.
+Then run `python -m pytest tests/test_browser.py -q`. The test uses a temporary sample
+database, a random loopback port and a clean browser profile. It checks the phone layout,
+backtest, account sign-in and sign-out, journal entries and model comparisons.
+
 ## Run a retrieval experiment
 
 1. Search the default revenue question. Click a numbered citation to locate its highlighted passage.
@@ -190,3 +215,48 @@ Run the tests with `pip install pytest`, then `python -m pytest`.
 Word vectors: GloVe (public domain licence), from the MIT-licensed wink-embeddings-sg-100d package.
 Font: Geist, under the Open Font License.
 Not financial advice.
+
+## Research and strategy tools
+
+From Dashboard, open Morning briefing to explore followed stocks and practice holdings.
+The date is local. The brief uses the latest available daily changes, including the previous
+session when closed. Select a ticker to read cited excerpts. Gemini runs only on an explicit
+summary request and receives the question and source passages. Journal notes stay separate.
+
+A stock's Strategy backtest compares a long/cash rule against buy and hold over the same
+completed weekly closes. Inspect each week with the slider. Forecast Accuracy compares
+three models across the same test dates. Market regimes use the median prior 13-week
+log return of stocks with usable observations in today's universe. These tests cannot
+remove survivorship bias. Changing the backtest parameters does not train a new forecast.
+
+## Journal accounts and operations
+
+Local accounts use data/accounts.db by default. Set QUORUM_ACCOUNTS=0 to disable
+them or QUORUM_DATABASE_URL to a PostgreSQL connection URI for journal storage.
+Journal entries belong to the signed-in account. The wallet, watchlists and alerts remain
+browser-local. Market research, model quotas and broker access are shared server resources.
+Keep the live server on loopback. Journal login does not secure the rest of that server.
+Sessions expire in 12 hours. The service has no password recovery or email verification.
+Back up the notebook database separately before upgrades.
+
+The public Docker image uses invented market data and disables account creation by default.
+Only enable hosted journal registration on a controlled demo behind HTTPS. Supply SITE
+and an alphanumeric random POSTGRES_PASSWORD in a private server environment file.
+Run docker compose -f compose.yaml -f compose.accounts.yaml up -d --build to add PostgreSQL.
+The database has no published port. Use a persistent volume and maintain database backups.
+The local market cache and forecast ledger remain separate from accounts.
+
+GET /api/health reports readiness, degraded status, and process-local request, error and
+slow-response counts (over two seconds). Server-Timing provides per-request elapsed time.
+Monitor ready and degraded as well as HTTP status during startup.
+
+The manual Deploy Quorum demo workflow runs on main with a production environment.
+Prepare a Linux Docker Compose host with compose.yaml in /opt/quorum, SITE in its private
+.env file, ports 80 and 443 available and DNS configured. For hosted accounts also install
+compose.accounts.yaml and set COMPOSE_FILE=compose.yaml:compose.accounts.yaml there.
+Configure GitHub environment secrets DEPLOY_HOST (user@hostname), DEPLOY_KNOWN_HOSTS
+(verified SSH host key line) and DEPLOY_SSH_KEY (dedicated deployment identity).
+Restrict this environment to trusted deployments. The workflow transfers the tested
+container and leaves host secrets on the host. To roll back, run
+QUORUM_IMAGE=quorum:PREVIOUS_SHA docker compose up -d --no-build --wait on the host.
+A static-only host cannot run the API, the database or account sessions.

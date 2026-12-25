@@ -1,0 +1,25 @@
+# Optional hosted notebooks for the keyless sample market.
+services:
+  app:
+    environment:
+      QUORUM_ACCOUNTS: "1"
+      QUORUM_DATABASE_URL: postgresql://quorum:${POSTGRES_PASSWORD:?Set a random alphanumeric POSTGRES_PASSWORD}@postgres:5432/quorum
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quorum
+      POSTGRES_USER: quorum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quorum -d quorum"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    volumes:
+      - notebooks:/var/lib/postgresql/data
+volumes:
+  notebooks:

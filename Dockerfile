@@ -16,5 +16,5 @@ RUN useradd --no-create-home app && mkdir data && chown app data
 USER app
 ENV QUORUM_PUBLIC=1 PYTHONUNBUFFERED=1
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/state', timeout=4)"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=90s CMD ["python", "-c", "import json, urllib.request as u; s=json.load(u.urlopen('http://localhost:8000/api/health', timeout=4)); raise SystemExit(0 if s['ready'] else 1)"]
 CMD ["python", "-m", "quorum"]

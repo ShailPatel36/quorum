@@ -1,3 +1,5 @@
+import { Morning } from './lab';
+import { compareHistory } from './analytics';
 import { Benchmarks, Briefing, Heatmap, ResearchComparison } from './daily';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { big, coinsReady, COINS, getNews, getStock, pct, usd, type Detail, type Facts, type State, type Stock, type Story } from './data';
@@ -6,11 +8,11 @@ import { useWallet } from './wallet';
 
 type Rule = { id: string; symbol: string; kind: string; value: string; fired?: string };
 type Dividend = { id:string; symbol:string; date:string; cents:number };
-type Settings = { dividends?: Dividend[]; newsAlerts?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
+type Settings = { hidden?:string[]; dividends?: Dividend[]; newsAlerts?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
 type Point = { date: string; profit: number; equity?:number; spy?:number };
 type Account = { total: number; gain: number; partial: boolean; positions: [string, number][]; history: Point[] };
 const Context = createContext<{ prefs: Settings; update: (patch: Partial<Settings>) => void; account: Account } | null>(null);
-const useDesk = () => useContext(Context)!;
+export const useDesk = () => useContext(Context)!;
 const today = () => new Date().toLocaleDateString('sv-SE');
 function load<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
@@ -135,7 +137,13 @@ export function Performance() {
   const [index,inspect]=useState<number>();
   const current=history[index ?? history.length-1] ?? history[history.length-1];
   const prior=history[history.length-2], last=history[history.length-1];
-  const base=history.find(p=>p.spy && p.equity);
+  const series=compareHistory(history);
+  const high=Math.max(0,...series.flatMap(p=>[p.portfolio,p.spy]));
+  const low=Math.min(0,...series.flatMap(p=>[p.portfolio,p.spy]));
+  const y=(v:number)=>high===low?60:110-100*(v-low)/(high-low);
+  const x=(i:number)=>4+i*292/Math.max(1,series.length-1);
+  const selected=series.findIndex(p=>p.date===current?.date);
+  const point=series[selected];
   const largest=positions.slice(1).sort((a,b)=>b[1]-a[1])[0];
   const palette=['var(--dim)','var(--up)','#be842b','#9275d7','#408dc4','#c96455'];
   let angle=0;
@@ -156,12 +164,21 @@ export function Performance() {
       <input aria-label="Inspect profit history" type="range" min={0} max={history.length-1} value={index ?? history.length-1} onChange={e=>inspect(+e.target.value)}/>
       <p>{current.date} &middot; {usd(current.profit)}</p></>}
     <p className="dim">One snapshot per active day, excluding deposits and withdrawals.</p>
-    {base?.spy && base.equity && last?.spy && base.date!==last.date ? <>
-      <h3>Since {base.date}</h3>
-      <p>Portfolio gain {usd(last.profit-base.profit)}</p>
-      <p>SPY gain {usd(base.equity*(last.spy/base.spy-1))}</p>
-      <small>SPY price change on the starting balance. Excludes dividends and later cash flows.</small>
-    </> : <p className="small dim">SPY comparison needs two active days with ETF prices and a starting balance.</p>}
+    <h3>Portfolio vs. SPY</h3>
+    {series.length>1 ? <>
+      <svg width="100%" viewBox="0 0 300 120" role="img" aria-label="Cumulative dollar gain of the portfolio and an equivalent investment in SPY">
+        <path d={'M0 '+y(0)+'H300'} stroke="var(--dim)" strokeDasharray="3 4"/>
+        {(['portfolio','spy'] as const).map((key,i)=><polyline key={key} points={series.map((p,j)=>x(j)+','+y(p[key])).join(' ')}
+          fill="none" stroke={i?'var(--ink)':'var(--up)'} strokeDasharray={i?'6 3':undefined} strokeWidth="2.4"/>)}
+        {point && <path d={'M'+x(selected)+' 0v120'} stroke="var(--dim)" />}
+      </svg>
+      <small>From {series[0].date} through {series.at(-1)!.date}</small>
+      {point ? <><p>On {point.date}</p>
+        <div className="row spread"><span style={{borderLeft:'4px solid var(--up)',paddingLeft:6}}>Portfolio</span><b>{usd(point.portfolio)}</b></div>
+        <div className="row spread"><span style={{borderLeft:'4px dashed var(--ink)',paddingLeft:6}}>SPY</span><b>{usd(point.spy)}</b></div>
+      </> : <p>No comparison for the selected day.</p>}
+      <small>Move the history slider to inspect dollar gains. SPY starts with the same balance and applies net deposits or withdrawals at the next recorded price. Excludes SPY dividends. The comparison ends if a withdrawal would exceed its value.</small>
+    </> : <p className="small dim">{series.length?'First snapshot saved on '+series[0].date+'. Return on another trading day to compare gains.':'Comparison starts when there is a positive balance and a SPY price.'}</p>}
     {!!history.length && <details><summary>Daily history ({history.length})</summary>{history.slice().reverse().map(p => <div className="row spread" key={p.date}>{p.date}<b>{usd(p.profit)}</b></div>)}</details>}
   </section>;
 }
@@ -314,6 +331,10 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
   const { prefs, update, account } = useDesk();
   const [permission, setPermission]=useState('Notification' in window ? Notification.permission : 'unsupported');
   const [mode, select] = useState('Active');
+  const [editing,edit]=useState(false);
+  const hidden=prefs.hidden??[];
+  const visible=(name:string)=>!hidden.includes(name);
+  const widgets=['Morning briefing','Benchmarks','Heatmap','Market movers','Alerts','Briefing','Headlines','Earnings'];
   const sorted = stocks.filter(s => s.day != null && s.price_source !== 'weekly_close').sort((a,b) => b.traded-a.traded);
   const up = sorted.filter(s => s.day! > 0).length, down = sorted.filter(s => s.day! < 0).length, flat = sorted.length-up-down;
   const movers = mode === 'Active' ? sorted : sorted.slice(0,500).filter(s => mode === 'Gainers' ? s.day! > 0 : s.day! < 0).sort((a,b) => (mode === 'Gainers' ? -1 : 1)*(a.day!-b.day!));
@@ -339,9 +360,13 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
     </div>;
   };
   return <div className="page dashboard">
-    <div className="row spread wrap"><h1>Dashboard</h1><Picker id="" stocks={stocks} label="Find a stock" pick={id => { location.hash = 'stock-'+id; }}/></div>
-    <Benchmarks state={state}/>
-    {biggest && <div className="watch-note"><b>{prefs.active || 'Favorites'} &middot; </b>{followed.filter(s=>s.day!>0).length} of {followed.length} advancing. Largest move <a href={'#stock-'+biggest.symbol}>{biggest.symbol} {pct(biggest.day!,2)}</a>. <button className="textbtn" onClick={()=>{focusOn(biggest.symbol);document.querySelector('.focus-brief')?.scrollIntoView({block:'center'});}}>Read briefing</button></div>}
+    <div className="row spread wrap"><div className="row wrap"><h1>Dashboard</h1>{state.accounts && <a className="tune" href="#journal">Journal</a>}<button className="tune" aria-expanded={editing} onClick={()=>edit(!editing)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>{editing?'Done':'Customize'}</button></div><Picker id="" stocks={stocks} label="Find a stock" pick={id => { location.hash = 'stock-'+id; }}/></div>
+    {editing && <div className="widget-edit"><div className="row spread wrap"><b>Show on dashboard</b><button className="textbtn" onClick={()=>update({hidden:[]})}>Restore all</button></div>
+      <div className="chipset">{widgets.filter(name=>!state.sample || !['Benchmarks','Briefing'].includes(name)).map(name=><button key={name} aria-pressed={visible(name)} onClick={()=>update({hidden:toggle(hidden,name)})}>{visible(name)?'\u2713 ':''}{name}</button>)}</div>
+    </div>}
+    {visible('Benchmarks') && <Benchmarks state={state}/>}
+    {visible('Morning briefing') && <Morning stocks={stocks} ids={[...new Set([...prefs.watch,...account.positions.slice(1).map(([id])=>id)])]} state={state} gain={account.gain}/>}
+    {biggest && <div className="watch-note"><b>{prefs.active || 'Favorites'} &middot; </b>{followed.filter(s=>s.day!>0).length} of {followed.length} advancing. Largest move <a href={'#stock-'+biggest.symbol}>{biggest.symbol} {pct(biggest.day!,2)}</a>. <button className="textbtn" onClick={()=>{if(!visible('Briefing')) update({hidden:hidden.filter(h=>h!=='Briefing')});focusOn(biggest.symbol);requestAnimationFrame(()=>document.querySelector('.focus-brief')?.scrollIntoView({block:'center'}));}}>Read briefing</button></div>}
     <div className="deskgrid">
       <section className="card"><div className="row spread"><h2>Market breadth</h2><a href="#home">Market map ↗</a></div>
         {sorted.length ? <><strong>{Math.round(up/sorted.length*100)}% advancing</strong><div className="votes"><i style={{flexGrow:up}}/><i style={{flexGrow:flat}}/><i style={{flexGrow:down}}/></div>
@@ -372,13 +397,13 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
           {!watch.length && <p className="dim">Star a stock below to follow its price and see news for your latest pick.</p>}
           {watch.map((s,i) => s ? row(s) : <button className="textbtn" key={i} onClick={() => update({ watch: toggle(prefs.watch,prefs.watch[i]) })}>Remove unavailable {prefs.watch[i]}</button>)}
         </section>
-        {!!sorted.length && <Heatmap stocks={sorted}/>}
-        <section className="deskpanel"><div className="row spread wrap"><h2>Market movers</h2><div className="seg" style={{gridTemplateColumns:'repeat(3,1fr)'}}>{['Active','Gainers','Losers'].map(x => <button key={x} aria-pressed={mode===x} onClick={() => select(x)}>{x}</button>)}</div></div>
+        {visible('Heatmap') && !!sorted.length && <Heatmap stocks={sorted}/>}
+        {visible('Market movers') && <section className="deskpanel"><div className="row spread wrap"><h2>Market movers</h2><div className="seg" style={{gridTemplateColumns:'repeat(3,1fr)'}}>{['Active','Gainers','Losers'].map(x => <button key={x} aria-pressed={mode===x} onClick={() => select(x)}>{x}</button>)}</div></div>
           <small>Among the 500 most traded · Daily change and weekly trend</small>{movers.slice(0,5).map(row)}{!movers.length && <p>No matching moves.</p>}
-        </section>
+        </section>}
       </div>
       <div>
-        <section className="deskpanel"><div className="row spread"><h2>Alerts</h2><a href="#stocks">Find stocks ↗</a></div>
+        {visible('Alerts') && <section className="deskpanel"><div className="row spread"><h2>Alerts</h2><a href="#stocks">Find stocks ↗</a></div>
           {!prefs.rules.length && <p className="dim">Open a stock and choose Set alert for a price, daily move or earnings date.</p>}
           {!state.sample && <><label className="news-choice"><input type="checkbox" checked={!!prefs.newsAlerts} onChange={e=>update({newsAlerts:e.target.checked})}/>Watchlist news alerts</label>
             <small>Latest headline for the first five stocks in this list. Sources refresh about every 30 minutes.</small></>}
@@ -389,13 +414,13 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
           }}>{prefs.notifications && permission==='granted'?'Disable desktop notifications':'Enable desktop notifications'}</button>}
           <small>{permission==='denied'?'Notifications blocked by browser. ':''}Alerts run while the market app is open.</small>
           {prefs.rules.map(r => <div className="row spread" key={r.id}><span>{describe(r)}{r.fired && ' · Triggered'}</span><button className="textbtn" onClick={() => update({rules:prefs.rules.filter(x => x.id!==r.id)})}>Remove</button></div>)}
-        </section>
-        {!state.sample && <div className="focus-brief">
+        </section>}
+        {!state.sample && visible('Briefing') && <div className="focus-brief">
           {watch.length>1 && <label>Briefing company<select value={news.symbol} onChange={e=>focusOn(e.target.value)}>{watch.map(s=>s && <option key={s.symbol}>{s.symbol}</option>)}</select></label>}
           <Briefing key={news.symbol} stock={news} state={state}/>
         </div>}
-        <Headlines key={'news-'+news.symbol} symbol={news.symbol}/>
-        <WatchEvents ids={prefs.watch}/>
+        {visible('Headlines') && <Headlines key={'news-'+news.symbol} symbol={news.symbol}/>}
+        {visible('Earnings') && <WatchEvents ids={prefs.watch}/>}
         <section className="deskpanel"><h2>Explore</h2><div className="row spread wrap"><a href="#crypto">Crypto</a><a href="#stocks/accuracy">Forecast accuracy</a><a href="#news">All news</a></div></section>
       </div>
     </div>

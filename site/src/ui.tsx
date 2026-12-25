@@ -67,7 +67,9 @@ function Targets({ low, average, high, price }: { low: number; average: number; 
 }
 
 export function Earnings({ e }: { e: Facts['earnings'] }) {
-  return <div>{e.map(([name, made, want]) => <Line key={name} a={name} b={<>{usd(made)} <small className={made >= want ? 'good' : 'bad'}>{made === want ? 'as expected' : `${made > want ? 'above' : 'below'} ${usd(want)}`}</small></>} />)}
+  const beats=e.filter(([,actual,expected])=>actual>expected).length;
+  const misses=e.filter(([,actual,expected])=>actual<expected).length;
+  return <div>{e.length>0 && <p>{beats} beats, {misses} misses and {e.length-beats-misses} in line. Mean EPS surprise {usd(e.reduce((sum,[,actual,expected])=>sum+actual-expected,0)/e.length)} per share.</p>}{e.map(([name, made, want]) => <Line key={name} a={name} b={<>{usd(made)} <small className={made >= want ? 'good' : 'bad'}>{made === want ? 'as expected' : `${made > want ? 'above' : 'below'} ${usd(want)}`}</small></>} />)}
     <p className="small dim">Profit for each share, next to what analysts expected. Quarters follow the company’s own year. From Finnhub.</p></div>;
 }
 

@@ -2,6 +2,7 @@
 services:
   app:
     build: .
+    image: ${QUORUM_IMAGE:-quorum:local}
     environment:
       QUORUM_HOSTS: ${SITE:?Set SITE to your web address}
     read_only: true

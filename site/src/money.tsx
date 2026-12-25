@@ -1,3 +1,4 @@
+import { Stress } from './insights';
 import { Backup, Income, Performance } from './workspace';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { amount, COINS, coinsReady, day, pct, usd, type Stock } from './data';
@@ -117,6 +118,7 @@ export function Portfolio({ stocks, paper, sample }: { stocks: Stock[]; paper?: 
       <div><p>Available cash</p><b>{usd(w.cash / 100)}</b></div><div><p>Invested value</p><b>{usd(held)}</b></div>
     </div>
     {estimated && <p className="dim">Totals use purchase cost where prices are unavailable.</p>}
+    <Stress rows={rows} cash={w.cash/100}/>
     <div className="with-side holdings-layout"><div>
       <section><h2>Holdings</h2>
         {!rows.length && <p className="empty">No holdings yet. Explore <a href="#stocks">stocks</a> or <a href="#crypto">crypto</a> to practice trading.</p>}

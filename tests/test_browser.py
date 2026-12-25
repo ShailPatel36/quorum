@@ -1,0 +1,86 @@
+"""Optional browser smoke test. Uses only temporary files and the invented market."""
+from pathlib import Path
+import secrets
+import socket
+from threading import Thread
+import time
+
+import pytest
+import uvicorn
+
+from quorum.app import create
+from quorum.config import Settings
+from quorum.engine import Engine
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture
+def sample_site(tmp_path):
+    engine = Engine(Settings(data=tmp_path))
+    server = uvicorn.Server(uvicorn.Config(create(engine), log_level="error"))
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(600):
+                if server.started and engine.rows:
+                    break
+                time.sleep(.1)
+            assert engine.rows and server.started
+            yield f"http://127.0.0.1:{port}/index.html#", next(iter(engine.rows))
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            engine.db.close()
+
+
+def test_browser(sample_site):
+    url, symbol = sample_site
+    with playwright.sync_playwright() as pw:
+        channel = "chrome" if Path("C:/Program Files/Google/Chrome/Application/chrome.exe").exists() else None
+        browser = pw.chromium.launch(channel=channel, headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 840})
+        page.set_default_timeout(12000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        def button(name):
+            return page.get_by_role("button", name=name, exact=True)
+        def fits():
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.goto(url+"dashboard")
+        button("Read briefing").click()
+        page.get_by_text("Star a company", exact=False).wait_for()
+        page.goto(url+"stock-"+symbol)
+        page.get_by_text("Strategy backtest", exact=False).first.click()
+        button("Run backtest").click()
+        page.get_by_role("slider", name="Inspect backtest week").wait_for()
+        fits()
+        page.set_viewport_size({"width":390,"height":844})
+        fits()
+        page.get_by_role("link", name="Journal", exact=True).click()
+        button("Create account").click()
+        password = secrets.token_urlsafe(22)
+        def credentials():
+            page.get_by_label("Username",exact=True).fill("sample_user")
+            page.get_by_label("Password",exact=True).fill(password)
+        credentials()
+        button("Create account").click()
+        page.get_by_label("Investment thesis").fill("Temporary test observation")
+        button("Save entry").click()
+        page.locator("article").get_by_text("Temporary test observation").wait_for()
+        fits()
+        button("Sign out").click()
+        credentials()
+        button("Sign in").click()
+        button("Delete").click()
+        button("Delete permanently").click()
+        page.get_by_text("No entries yet",exact=False).wait_for()
+        page.goto(url+"stocks/accuracy")
+        page.get_by_text("Compare models", exact=True).first.click()
+        page.get_by_text("All dates",exact=True).first.wait_for()
+        fits()
+        browser.close()
+        assert not errors

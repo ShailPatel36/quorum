@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usd, type Stock, type State } from './data';
 import { indicators, levels, type Bar, type Series } from './indicators';
 import './chart.css';
@@ -18,6 +18,23 @@ const date = (at: string, intraday: boolean) => new Date(at).toLocaleString('en-
 });
 
 export function Chart({ stock, state, status }: { stock: Stock; state: State; status: string }) {
+  const chart=useRef<HTMLElement>(null);
+  const [expanded,expand]=useState(false);
+  useEffect(()=>{
+    const sync=()=>expand(document.fullscreenElement===chart.current);
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')expand(false)};
+    document.addEventListener('fullscreenchange',sync);
+    document.addEventListener('keydown',escape);
+    return ()=>{document.removeEventListener('fullscreenchange',sync);document.removeEventListener('keydown',escape)};
+  },[]);
+  const resize=async()=>{
+    if(expanded){
+      if(document.fullscreenElement===chart.current) await document.exitFullscreen();
+      expand(false);
+    }else{
+      try {await chart.current!.requestFullscreen()} catch {expand(true)}
+    }
+  };
   const [span, setSpan] = useState('1D'), [history, setHistory] = useState<History>();
   const [zoom, setZoom] = useState(1), [offset, setOffset] = useState(0), [cursor, setCursor] = useState(-1);
   const [error, setError] = useState('');
@@ -84,13 +101,13 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
       {!isRsi && values.some(valid) && !signal.some(valid) && <p>The signal needs 34 bars.</p>}
     </div>;
   };
-  return <section className="candles card" aria-label={stock.symbol + ' price and volume'}>
-    <div className="candle-tools"><h2>Price &amp; volume</h2>
+  return <section ref={chart} className={'candles card'+(expanded?' wide-chart':'')} aria-label={stock.symbol + ' price and volume'}>
+    <div className="candle-tools"><div><h2>{expanded && stock.symbol+' ' }Price &amp; volume</h2><button type="button" className="expand-chart" onClick={resize}>{expanded?'Exit full screen':'Full screen'}</button></div>
       <div role="group" aria-label="Time range">{ranges.map(r => <button type="button" key={r} aria-pressed={r === span} onClick={() => setSpan(r)}>{r}</button>)}</div>
     </div>
     <p className="dim">{state.open === false ? 'Market closed · ' : ''}{status} · {state.data_feed?.toUpperCase()} {history && '· ' + history.interval + ' bars · ET'}</p>
     {error && <p role="status">{error}</p>}
-    {!selected ? <p role="status">{history ? 'No trades for this range.' : !error && 'Loading price history…'}</p> : <>
+    {!selected ? <p role="status" className={!history && !error?'chart-loading':''}>{history ? 'No trades for this range.' : !error && 'Loading price history…'}</p> : <>
       <div className="study-tools" role="group" aria-label="Technical indicators and drawing tools">
         {tools.map(name => <button key={name} aria-pressed={active.includes(name)} onClick={() => setActive(active.includes(name) ? active.filter(n => n !== name) : [...active,name])}>{name}</button>)}
         <button aria-pressed={drawing} onClick={() => { setDrawing(!drawing && !points.length); setPoints([]); }}>{drawing ? 'Cancel line' : points.length ? 'Clear line' : 'Draw line'}</button>

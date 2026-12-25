@@ -160,6 +160,17 @@ def train(logc, dollars, weeks, min_dollars):
     if results:
         columns, actual, estimate, inside, loss, baseline, candidate = map(np.concatenate, zip(*results))
         card.update(_summary(actual, estimate))
+        # Paired comparisons use the same eligible stocks at every completed date.
+        errors = np.asarray([e for _, e in scores])
+        card["comparisons"] = dict(zip(("flat","drift","model"), np.round(errors.mean(axis=0)*100,3).tolist()))
+        card["wins"] = int((errors[:,2] < errors[:,:2].min(axis=1)).sum())
+        card["regimes"] = {}
+        for label, positive in (("rising",True),("falling",False)):
+            periods = [i for i,(t,_) in enumerate(scores) if
+                       (float(np.nanmedian(logc[t]-logc[t-13])) >= 0) == positive]
+            if periods:
+                card["regimes"][label] = dict(dates=len(periods),
+                    errors=np.round(errors[periods].mean(axis=0)*100,3).tolist())
         card["central_pct"] = round(float(np.concatenate(central).mean()) * 100, 1)
         card.update(forecasts=len(actual), inside_pct=round(float(inside.mean()) * 100, 1),
                     mean_error=round(float(np.abs(np.exp(actual)-np.exp(estimate)).mean())*100, 3),
@@ -205,7 +216,13 @@ def predict(fit, method, logc, dollars, weeks, min_dollars):
             odds[mask] = 1 - np.searchsorted(spread, -center[mask], side="right") / len(spread)
     else:
         odds = np.full(len(cols), np.mean(fit.spread["still"] > 0))
-    return {int(c): dict(low=float(np.expm1(l)), mid=float(np.expm1(m)), high=float(np.expm1(h)),
+    def drivers(i):
+        if method != "model":
+            return []
+        impact = x[i]*fit.beta*scale[i]
+        return [(NAMES[k],round(float(impact[k])*100,3)) for k in np.argsort(-np.abs(impact))[:3]]
+
+    return {int(c): dict(drivers=drivers(i), low=float(np.expm1(l)), mid=float(np.expm1(m)), high=float(np.expm1(h)),
                          q25=float(np.expm1(a)), q75=float(np.expm1(b)),
                          up=float(o), score=float(o), record=(fit.record or {}).get(int(c)))
-            for c, l, m, h, o, a, b in zip(cols, low, mid, high, odds, q25, q75)}
+            for i,(c, l, m, h, o, a, b) in enumerate(zip(cols, low, mid, high, odds, q25, q75))}

@@ -19,7 +19,7 @@ export type Facts = {
   bull: Reason[]; bear: Reason[];
 };
 type ErrorRecord = { replay?: [string,number,number][]; tests: number; median_error: number; within_5_pct: number };
-export type Detail = { diagnostics?: Partial<Record<Horizon, { middle: [number,number]; record: ErrorRecord | null }>>; symbol: string; name: string; history: [string, number][]; low: number; high: number; swing: number; facts: Partial<Facts>; note?: string };
+export type Detail = { diagnostics?: Partial<Record<Horizon, { middle: [number,number]; drivers?:[string,number][]; record: ErrorRecord | null }>>; symbol: string; name: string; history: [string, number][]; low: number; high: number; swing: number; facts: Partial<Facts>; note?: string };
 export type Story = { title: string; kind: string; text: string; published: string; url: string; tone: 'good' | 'bad' | null };
 export type Claim = { claim: string; quote: string; leaning: 'good' | 'bad' | 'neutral'; title: string; kind: string; published: string; url: string };
 export type Side = { points: { text: string; sources: { quote: string; title: string; published: string; url: string }[] }[]; dropped: number };
@@ -30,12 +30,12 @@ export type Plan = { id: number | null; order: { qty: number; limit_price: numbe
 export type Paper = { ready: false } | { ready: true; halted: boolean; open: boolean; account: { equity: number; cash: number; day_start: number }; used: number; most: number;
   positions: { symbol: string; qty: number; value: number; gain: number; paid: number }[]; orders: { id: string; symbol: string; side: string; qty: number; value: number | null; status: string }[] };
 export type Answered = { text: string; checked: string[]; symbol: string | null; order: { side: 'buy' | 'sell'; amount: number; unit: 'shares' | 'dollars' } | null };
-export type Card = Partial<ErrorRecord> & { calls?: number; direction_pct?: number | null; dates?: number; central_pct?: number; mean_error?: number; flat_error?: number; method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
+export type Card = Partial<ErrorRecord> & { comparisons?:{flat:number;drift:number;model:number}; regimes?:Record<string,{dates:number;errors:number[]}>; wins?:number; calls?: number; direction_pct?: number | null; dates?: number; central_pct?: number; mean_error?: number; flat_error?: number; method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
 export type State = {
   filings?: boolean; data_source?: string; data_feed?: string; refresh_seconds?: number;
   sample: boolean; open?: boolean | null; quoted?: string | null; status: string; done: number; error: string; week: string | null; forecast: number; found: number;
   benchmarks?: Record<string,{price:number; day:number|null; at:string}>; cards: Record<Horizon, Card>;
-  chat?: boolean; paper?: boolean; public?: boolean;
+  accounts?: boolean; chat?: boolean; paper?: boolean; public?: boolean;
   live?: Partial<Record<Horizon, { saved: number; due: number; median_error?: number | null; inside_pct: number | null }>>;
   judge?: Partial<Record<'1m' | '6m', { saved: number; due: number; gain_pct: number | null }>>;
 };

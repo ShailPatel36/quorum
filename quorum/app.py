@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from .config import ROOT, from_env
 from .engine import Engine
+from .backtest import mount_backtest
+from .accounts import mount_accounts
 from .streaming import mount_market
 from .gemini import ModelProblem
 from .trading import TradeProblem
@@ -56,6 +58,10 @@ def create(engine):
     mount_market(app, engine)
     app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=1)
 
+    accounts = engine.s.accounts and (not public or bool(engine.s.database_url))
+    logins, writes = Rate(10), Rate(40)
+    counters = {"requests": 0, "errors": 0, "slow": 0}
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
         # Refusing other host names stops a hostile web page from reading this app through your browser.
@@ -65,12 +71,34 @@ def create(engine):
         origin = request.headers.get("origin")
         if request.method != "GET" and origin and urlsplit(origin).hostname not in here:
             return JSONResponse({"detail": "This request came from another site"}, 403)
-        if public and request.method not in ("GET", "HEAD"):
+        private = accounts and request.url.path.startswith("/api/account/")
+        if private and request.method not in ("GET", "HEAD"):
+            if request.headers.get("x-quorum") != "journal" or (origin and urlsplit(origin).netloc != request.url.netloc):
+                return JSONResponse({"detail": "Open the journal in Quorum."}, 403)
+            limiter = logins if request.method == "POST" else writes
+            if not limiter.ok(request.client.host if request.client else "",time.monotonic()):
+                return JSONResponse({"detail": "Too many requests. Try again in a minute."}, 429)
+        if public and not private and request.method not in ("GET", "HEAD"):
             return JSONResponse({"detail": "The public demo is for looking only"}, 403)
         if public and request.url.path.startswith("/api/") and not rate.ok(request.client.host if request.client else "", time.monotonic()):
             return JSONResponse({"detail": "Too many requests. Wait a minute"}, 429)
-        response = await call_next(request)
+        started = time.monotonic()
+        counters["requests"] += 1
+        try:
+            response = await call_next(request)
+        except Exception:
+            counters["errors"] += 1
+            raise
+        elapsed = time.monotonic()-started
+        counters["slow"] += int(elapsed > 2)
+        counters["errors"] += int(response.status_code >= 500)
         response.headers.update(SAFE)
+        response.headers["Server-Timing"] = f"app;dur={elapsed*1000:.1f}"
+        if private:
+            if response.status_code == 422:
+                # FastAPI validation details may echo submitted passwords or private notes.
+                response = JSONResponse({"detail": "Check the length and format of the fields."},422,headers=SAFE)
+            response.headers["Cache-Control"] = "private, no-store"
         return response
 
     def known(symbol):
@@ -79,9 +107,17 @@ def create(engine):
             raise HTTPException(404, "There is no forecast for that ticker")
         return symbol
 
+    mount_backtest(app, engine, known)
+    if accounts:
+        mount_accounts(app,engine.s)
+
+    @app.get("/api/health")
+    async def health():
+        return dict(ready=bool(engine.rows), degraded=bool(engine.error), **counters)
+
     @app.get("/api/state")
     async def state():
-        return engine.state()
+        return {**engine.state(), "accounts": accounts}
 
     table_lock = asyncio.Lock()
     cached = None
