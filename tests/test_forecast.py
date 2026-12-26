@@ -19,6 +19,10 @@ class ForecastTests(unittest.TestCase):
         for weeks in f.HORIZONS.values():
             fit, card = f.train(logs, volume, weeks, 1e6)
             self.assertEqual(card['forecasts'], 20 * card['dates'])
+            self.assertEqual(card["blend_test"]["all"]["dates"], card["dates"])
+            recent = card["blend_test"]["recent"]
+            self.assertEqual(recent["dates"], min(12, card["dates"]))
+            self.assertTrue(0 <= recent["wins"] <= recent["dates"])
             self.assertLessEqual(card['central_pct'], card['inside_pct'])
             for method in ('still', 'model'):
                 rows = f.predict(fit, method, logs, volume, weeks, 1e6)

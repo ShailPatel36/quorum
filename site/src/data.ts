@@ -30,7 +30,7 @@ export type Plan = { id: number | null; order: { qty: number; limit_price: numbe
 export type Paper = { ready: false } | { ready: true; halted: boolean; open: boolean; account: { equity: number; cash: number; day_start: number }; used: number; most: number;
   positions: { symbol: string; qty: number; value: number; gain: number; paid: number }[]; orders: { id: string; symbol: string; side: string; qty: number; value: number | null; status: string }[] };
 export type Answered = { text: string; checked: string[]; symbol: string | null; order: { side: 'buy' | 'sell'; amount: number; unit: 'shares' | 'dollars' } | null };
-export type Card = Partial<ErrorRecord> & { comparisons?:{flat:number;drift:number;model:number}; regimes?:Record<string,{dates:number;errors:number[]}>; wins?:number; calls?: number; direction_pct?: number | null; dates?: number; central_pct?: number; mean_error?: number; flat_error?: number; method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
+export type Card = Partial<ErrorRecord> & { blend_test?:Record<string,{dates:number;selected:number;blend:number;wins:number}>; comparisons?:{flat:number;drift:number;model:number}; regimes?:Record<string,{dates:number;errors:number[]}>; wins?:number; calls?: number; direction_pct?: number | null; dates?: number; central_pct?: number; mean_error?: number; flat_error?: number; method: string; forecasts: number; inside_pct: number; used_gain_pct: number };
 export type State = {
   filings?: boolean; data_source?: string; data_feed?: string; refresh_seconds?: number;
   sample: boolean; open?: boolean | null; quoted?: string | null; status: string; done: number; error: string; week: string | null; forecast: number; found: number;

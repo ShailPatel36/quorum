@@ -136,7 +136,7 @@ def train(logc, dollars, weeks, min_dollars):
             rows.append((t, x[ok], np.clip(y[ok] / scale, -8, 8), y[ok], scale, cols[ok]))
     if len(rows) < WARMUP:
         raise ValueError("There is not enough price history to learn from")
-    scores, results, central = [], [], []
+    scores, results, central, paired = [], [], [], []
     for t, x, _, y, scale, cols in rows:
         past = [r[:3] for r in rows if r[0] + weeks <= t]
         if len(past) < WARMUP:
@@ -149,6 +149,10 @@ def train(logc, dollars, weeks, min_dollars):
         q25, q75 = _middle_half(fit, x, scale, chosen)
         central.append((q25 <= y) & (y <= q75))
         errors = [np.abs(np.exp(y) - np.exp(m)).mean() for m in (flat[1], fit.drift * scale, model[1])]
+        # Evaluate a fixed blend in price space. Keep it outside the live selector.
+        blend = (1 + np.exp(model[1])) / 2
+        paired.append((np.abs(np.exp(y) - np.exp(point)).mean(),
+                       np.abs(np.exp(y) - blend).mean()))
         scores.append((t, errors))
         results.append((cols, y, point, (low <= y) & (y <= high), _pinball(y, low, point, high),
                         _pinball(y, *flat), _pinball(y, *model)))
@@ -164,6 +168,13 @@ def train(logc, dollars, weeks, min_dollars):
         errors = np.asarray([e for _, e in scores])
         card["comparisons"] = dict(zip(("flat","drift","model"), np.round(errors.mean(axis=0)*100,3).tolist()))
         card["wins"] = int((errors[:,2] < errors[:,:2].min(axis=1)).sum())
+        misses = np.asarray(paired) * 100
+        card["blend_test"] = {}
+        for label, window in (("all", misses), ("recent", misses[-12:])):
+            card["blend_test"][label] = dict(
+                dates=len(window), selected=round(float(window[:, 0].mean()), 3),
+                blend=round(float(window[:, 1].mean()), 3),
+                wins=int((window[:, 1] < window[:, 0]).sum()))
         card["regimes"] = {}
         for label, positive in (("rising",True),("falling",False)):
             periods = [i for i,(t,_) in enumerate(scores) if

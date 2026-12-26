@@ -33,10 +33,24 @@ export function indicators(bars: Bar[]) {
     loss = (i > 14 ? loss * 13 / 14 : loss) + Math.max(0, -delta) / 14;
     rsi.push(i < 14 ? null : gain + loss === 0 ? 50 : 100 * gain / (gain + loss));
   });
+  let range = 0, weighted = 0, volume = 0;
+  const atr:Series = [], vwma:Series = [];
+  bars.forEach((bar,i)=>{
+    const prior=i ? closes[i-1] : bar[4];
+    const tr=Math.max(bar[2],prior)-Math.min(bar[3],prior);
+    range=(i<14 ? range : range*13/14)+tr/14;
+    atr.push(i<13 ? null : range);
+    weighted+=bar[4]*bar[5];volume+=bar[5];
+    if(i>=20){
+      weighted-=bars[i-20][4]*bars[i-20][5];
+      volume-=bars[i-20][5];
+    }
+    vwma.push(i>=19 && volume>0 ? weighted/volume : null);
+  });
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macd = slow.map((v, i) => v === null ? null : fast[i]! - v);
   const signal = ema(macd, 9);
-  return { sma, upper, lower, rsi, macd, signal };
+  return { sma, upper, lower, rsi, macd, signal, atr, vwma, short:ema(closes,9), long:ema(closes,21) };
 }
 
 export function levels(bars: Bar[]) {

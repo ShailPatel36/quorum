@@ -28,7 +28,7 @@ def clients(tmp_path: Path):
 
 def test_workspace(clients):
     (a,user),(b,_)=clients
-    data={"wallet":{"cash":12345,"put":12345,"owned":{},"log":[]},"prefs":{"watch":["MSFT"],"compare":[],"rules":[]},"history":[]}
+    data={"wallet":{"cash":12345,"put":12345,"owned":{},"log":[]},"prefs":{"watch":["MSFT"],"newsKeywords":"earnings","newsHoldings":True,"compare":[],"rules":[]},"history":[]}
     sale={"text":"Sold Sample","at":"2026-01-02T12:00:00.000Z","detail":"1 share",
           "amount":4500,"symbol":"TEST","qty":1,"price":45,"realized":-500}
     data["wallet"]["log"]=[sale]
@@ -40,6 +40,7 @@ def test_workspace(clients):
     assert b.get("profile").json()["revision"]==0
     assert a.get("profile").json()["data"]["prefs"]["watch"]==["MSFT"]
     assert a.get("profile").json()["data"]["wallet"]["log"]==[sale]
+    assert a.get("profile").json()["data"]["prefs"]["newsKeywords"]=="earnings"
     body["revision"]=1
     assert a.put("workspace",json=body).json()=={"revision":2}
     assert a.put("workspace",json=body).status_code==409

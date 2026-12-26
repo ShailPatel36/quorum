@@ -229,6 +229,28 @@ three models across the same test dates. Market regimes use the median prior 13-
 log return of stocks with usable observations in today's universe. These tests cannot
 remove survivorship bias. Changing the backtest parameters does not train a new forecast.
 
+## Portfolio insights, chart studies and news
+
+Portfolio insights applies each stock forecast to the current practice quantity at the
+forecast's weekly closing price. The low and high columns are individual scenarios.
+Cash, crypto and holdings without forecasts are omitted. Choose a stock to review its
+sources or compare up to four companies. Gemini runs only on explicit request and
+receives public passages and the question. Keep private details out of questions.
+
+The live stock chart remembers indicator selections on this browser. EMA 9/21 uses
+exponentially weighted closes, VWMA 20 weights closing prices by volume, and ATR 14
+uses Wilder smoothing on the true range including gaps. Periods count chart bars.
+Missing values indicate insufficient history or zero volume for VWMA.
+
+News > For you merges the active watchlist and stock holdings, six companies at a
+time. Dashboard > Alerts can also check held stocks and filter titles by comma-separated
+phrases. Checks rotate through five companies every five minutes while the app is open.
+The initial fetch establishes a baseline. Refreshing the app resets this baseline.
+
+Forecast Accuracy > Compare models tests a fixed 50/50 price blend of the unchanged
+close and model median against the method selected at each historical date. Results
+cover all eligible dates and the latest 12. This experiment does not change live forecasts.
+
 ## Practice performance and activity
 
 Portfolio separates profit or loss from sales (realized) and remaining holdings (open).

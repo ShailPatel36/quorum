@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityCsv, activityRows, profitBreakdown, compareHistory, defaults, health, metrics, qualifies, scenario } from '../src/analytics.ts';
+import { headlineUpdate, exposures, headlineKey, matchesHeadline, activityCsv, activityRows, profitBreakdown, compareHistory, defaults, health, metrics, qualifies, scenario } from '../src/analytics.ts';
 
 test('weekly windows are based on changes between closes',()=>{
   const line=Array.from({length:26},(_,i)=>100+i);
@@ -66,4 +66,29 @@ test('activity includes legacy records, filters local dates and protects spreads
   assert.equal(activityRows(log,false,'','','2026-04-02').length,0);
   assert.equal(activityRows(log,true).length,1);
   assert.ok(activityCsv([sale]).includes(`"Sold Example, Inc.","ABC",2,25,50.00,-5.20,"'=1+2"`));
+});
+
+test('exposure uses weekly bases and ranks by dollar decline, excluding missing periods',()=>{
+  const stocks=['A','B','C','D'].map(symbol=>({symbol,base:100,'1m':[90,102,125]}));
+  delete stocks[2]['1m'];
+  const rows=exposures(stocks,{owned:{A:{qty:1},B:{qty:2.5},C:{qty:10}}},'1m');
+  assert.deepEqual(rows.map(r=>[r.stock.symbol,r.low,r.middle,r.high]),[['B',-25,5,62.5],['A',-10,2,25]]);
+});
+test('headline filtering matches phrases and deduplicates by link',()=>{
+  const story={title:'Quarterly Earnings Report',url:'https://example.org/report'};
+  assert.ok(matchesHeadline(story,'dividend, earnings report'));
+  assert.ok(matchesHeadline(story,''));
+  assert.equal(matchesHeadline(story,'acquisition'),false);
+  assert.equal(headlineKey(story),headlineKey({...story,title:'Revised title'}));
+});
+
+test('headline alerts skip initial, repeated and backfilled stories but accept same-day updates',()=>{
+  const a={title:'Earnings',published:'2026-03-02'};
+  const first=headlineUpdate([a],'');
+  assert.equal(first.latest,undefined);
+  const b={...a,title:'Earnings Q2'};
+  const next=headlineUpdate([b,a],'earnings',first);
+  assert.equal(next.latest,b);
+  assert.equal(headlineUpdate([a,{...a,title:'Older',published:'2026-03-01'}],'',next).latest,undefined);
+  assert.equal(headlineUpdate([b],'',next).latest,undefined);
 });

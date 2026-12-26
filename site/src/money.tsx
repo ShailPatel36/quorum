@@ -1,9 +1,10 @@
-import { activityCsv, activityRows, profitBreakdown } from './analytics';
+import { Briefing, ResearchComparison } from './daily';
+import { exposures, activityCsv, activityRows, profitBreakdown } from './analytics';
 import { useProfile } from './sync';
 import { Stress } from './insights';
 import { Backup, Income, Performance } from './workspace';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { amount, COINS, coinsReady, pct, usd, type Stock } from './data';
+import { amount, COINS, coinsReady, pct, usd, type State, type Horizon, type Stock } from './data';
 import { PaperAccount } from './paper';
 import { BankCard, Change, Dialog, Line, Logo, Seg } from './ui';
 import { DEMO_BANK, DEMO_CARDS, link, move, moveCheck, reset, trade, tradeCheck, unlink, useWallet } from './wallet';
@@ -131,7 +132,41 @@ function Activity({ transfers = false }: { transfers?: boolean }) {
   </section>;
 }
 
-export function Portfolio({ stocks, paper, sample }: { stocks: Stock[]; paper?: boolean; sample: boolean }) {
+function PortfolioInsights({stocks,state}:{stocks:Stock[];state:State}){
+  const wallet=useWallet();
+  const [period,choose]=useState<Horizon>('1m'),[target,setTarget]=useState('');
+  const rows=exposures(stocks,wallet,period);
+  if(!rows.length)return null;
+  const focus=rows.find(r=>r.stock.symbol===target);
+  const biggest=rows[0];
+  const leaders=rows.slice(0,4).map(r=>r.stock.symbol);
+  const base=rows.reduce((sum,r)=>sum+r.start,0);
+  const middle=rows.reduce((sum,r)=>sum+r.middle,0);
+  const model=state.cards[period]?.method==='model';
+  return <section className="deskpanel exposure">
+    <div className="row spread wrap"><h2>Portfolio insights</h2>
+      <Seg label="Forecast period" value={period} set={choose} options={[['1w','1W'],['1m','1M'],['3m','3M'],['6m','6M']]}/></div>
+    <p>{biggest.low<0 && <><b>{biggest.stock.symbol}</b> has the largest potential dollar decline at its lower estimate ({usd(biggest.low)}). </>}
+      The combined midpoint change is <b>{usd(middle)}</b> on {usd(base)} of covered stocks.</p>
+    <small>{rows.length} of {Object.keys(wallet.owned).length} holdings covered · {model?'Model estimates':'Unchanged price baseline'} · Current quantities at weekly closes {state.week}. Cash and crypto excluded.</small>
+    <div className="exposure-grid"><b>Stock</b><b>Low</b><b>Midpoint</b><b>High</b></div>
+    {rows.map(r=><div className="exposure-grid" key={r.stock.symbol}>
+      <button className="textbtn" aria-pressed={focus===r} onClick={()=>setTarget(focus===r?'':r.stock.symbol)}>{r.stock.symbol}</button>
+      {[r.low,r.middle,r.high].map((v,i)=><Change key={i} v={v} text={usd(v)}/>)}
+    </div>)}
+    <small>Each row shows the change in one holding at its own forecast prices. These ranges do not measure joint portfolio risk. <a href="#stocks/accuracy">Check forecast accuracy</a></small>
+    <p>Select a stock above for sources and an optional AI briefing. Holdings and balances stay out of Gemini requests.</p>
+    {focus && <Briefing key={focus.stock.symbol} stock={focus.stock} state={state}/>}
+    {leaders.length>1 && <details className="security">
+      <summary>Compare company research · {leaders.join(', ')}</summary>
+      <p>Companies are ranked by the lower forecast change in dollars. Keep personal information out of the question.</p>
+      <ResearchComparison key={leaders.join()} symbols={leaders} state={state}/>
+    </details>}
+  </section>
+}
+
+export function Portfolio({ stocks, state }: { stocks: Stock[]; state:State }) {
+  const {paper,sample}=state;
   const w = useWallet();
   const rows = Object.entries(w.owned).map(([id, o]) => {
     const coin = COINS.find(x => x.id === id);
@@ -164,6 +199,7 @@ export function Portfolio({ stocks, paper, sample }: { stocks: Stock[]; paper?: 
       <div><small>{estimated||delayed?'Estimated open P/L':'Open P/L'}</small><Change v={open} text={usd(open)}/><small>On remaining holdings</small></div>
       <div><small>Net deposits</small><b>{usd(w.put/100)}</b><small>Includes starting cash</small></div>
     </section>
+    <PortfolioInsights stocks={stocks} state={state}/>
     <Stress rows={rows} cash={w.cash/100}/>
     <div className="with-side holdings-layout"><div>
       <section><h2>Holdings</h2>

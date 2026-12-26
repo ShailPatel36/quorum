@@ -1,4 +1,5 @@
-import type { Facts, Stock } from './data';
+import type { Entry, Wallet } from './wallet';
+import type { Facts, Stock, Horizon, Story } from './data';
 
 export function metrics(line: number[]) {
   const price = line.at(-1);
@@ -69,7 +70,6 @@ export function compareHistory(history:Snapshot[]) {
   return points;
 }
 
-import type { Entry, Wallet } from './wallet';
 
 // Remaining cost plus cash reconciles past sales even for older logs without trade metadata.
 export function profitBreakdown(w:Wallet, marketValue:number) {
@@ -94,4 +94,33 @@ export function activityCsv(rows:Entry[]) {
   const header='Time (UTC),Activity,Symbol,Quantity,Unit price (USD),Cash change (USD),Realized P/L (USD),Details';
   return [header,...rows.map(r=>[quote(r.at),quote(r.text),quote(r.symbol??''),r.qty??'',r.price??'',
     (r.amount/100).toFixed(2),r.realized==null?'':(r.realized/100).toFixed(2),quote(r.detail)].join(','))].join('\r\n');
+}
+
+export function exposures(stocks:Stock[],w:Wallet,horizon:Horizon){
+  return stocks.flatMap(stock=>{
+    const pos=w.owned[stock.symbol], forecast=stock[horizon];
+    if(!pos || !forecast || !(stock.base>0))return [];
+    const start=pos.qty*stock.base;
+    return [{stock,start,low:(forecast[0]-stock.base)*pos.qty,
+      middle:(forecast[1]-stock.base)*pos.qty,high:(forecast[2]-stock.base)*pos.qty}];
+  }).sort((a,b)=>a.low-b.low);
+}
+
+export function headlineKey(s:Story){
+  return s.url || s.title.trim().toLowerCase();
+}
+export function matchesHeadline(s:Story,keywords:string){
+  const words=keywords.toLowerCase().split(',').map(t=>t.trim()).filter(Boolean);
+  return !words.length || words.some(word=>s.title.toLowerCase().includes(word));
+}
+
+// Headlines may have only a publication date. Keep distinct same-day articles
+// and ignore older items that return after temporarily dropping out of a feed.
+export function headlineUpdate(items:Story[],keywords:string,previous?:{date:string;keys:Set<string>}){
+  const date=items.reduce((d,item)=>item.published>d?item.published:d,previous?.date??'');
+  const keys=new Set(previous?.date===date ? previous.keys : []);
+  const latest=previous && items.find(item=>item.published>=previous.date &&
+    !previous.keys.has(headlineKey(item)) && matchesHeadline(item,keywords));
+  for(const item of items)if(item.published===date)keys.add(headlineKey(item));
+  return {date,keys,latest};
 }

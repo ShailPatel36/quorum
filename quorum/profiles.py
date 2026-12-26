@@ -75,6 +75,8 @@ class Preferences(Data):
     dividends: list[Dividend] = []
     active: Label = "Favorites"
     newsAlerts: bool = False
+    newsKeywords: Label = ""
+    newsHoldings: bool = False
     notifications: bool = False
 
 

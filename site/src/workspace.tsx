@@ -1,3 +1,4 @@
+import { headlineKey, headlineUpdate } from './analytics';
 import { queueSnapshot, useProfile } from './sync';
 import { portable } from './wallet';
 import { Morning } from './lab';
@@ -10,7 +11,7 @@ import { useWallet } from './wallet';
 
 type Rule = { id: string; symbol: string; kind: string; value: string; fired?: string };
 type Dividend = { id:string; symbol:string; date:string; cents:number };
-export type Settings = { hidden?:string[]; dividends?: Dividend[]; newsAlerts?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
+export type Settings = { hidden?:string[]; dividends?: Dividend[]; newsAlerts?:boolean; newsKeywords?:string; newsHoldings?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
 export type Point = { date: string; profit: number; equity?:number; spy?:number };
 type Account = { total: number; gain: number; partial: boolean; positions: [string, number][]; history: Point[] };
 const Context = createContext<{ prefs: Settings; update: (patch: Partial<Settings>) => void; account: Account } | null>(null);
@@ -99,7 +100,7 @@ export function Workspace({ stocks, state, children }: { stocks: Stock[]; state?
     if(data)queueSnapshot({prefs,history:saved,wallet:portable(w)});
   },[prefs,saved,w,data]);
   return <Context.Provider value={{ prefs, update, account: { total, gain, partial, positions, history: saved } }}>
-    {prefs.newsAlerts && !state?.sample && !!stocks.length && <NewsAlerts/>}
+    {prefs.newsAlerts && !state?.sample && !!stocks.length && <NewsAlerts stocks={stocks}/>}
     {failed && <p className="banner">Browser storage unavailable. Changes will last only until you reload.</p>}
     {prefs.rules.filter(r => r.fired).map(r => <div role="status" key={r.id} className="notice">
       <a href={'#stock-' + r.symbol}>{describe(r)}</a> · {r.fired} <button className="textbtn" onClick={() => update({ rules: prefs.rules.filter(x => x.id !== r.id) })}>Dismiss</button></div>)}
@@ -192,34 +193,41 @@ export function Performance() {
   </section>;
 }
 
-function NewsAlerts(){
+function NewsAlerts({stocks}:{stocks:Stock[]}){
   const {prefs}=useDesk();
-  const symbols=prefs.watch.slice(0,5).join(',');
+  const w=useWallet();
+  const valid=new Set(stocks.map(s=>s.symbol));
+  const symbols=[...new Set([...prefs.watch,...(prefs.newsHoldings?Object.keys(w.owned):[])])]
+    .filter(id=>valid.has(id)).join(',');
   const [stories,set]=useState<{symbol:string;item:Story}[]>([]);
   useEffect(()=>{
-    let active=true;
-    const seen=new Map<string,string>();
+    let active=true,timer=0,offset=0;
+    const ids=symbols.split(',').filter(Boolean);
+    const seen=new Map<string,ReturnType<typeof headlineUpdate>>();
     set([]);
     async function refresh(){
-      for(const symbol of symbols.split(',').filter(Boolean)){
+      if(!ids.length)return;
+      for(let i=0;i<Math.min(5,ids.length);i++){
         if(!active)return;
+        const symbol=ids[offset++%ids.length];
         try{
-          const latest=(await getNews(symbol, true)).items.find(item=>item.kind==='news');
-          if(!active || !latest)continue;
-          const previous=seen.get(symbol);
-          seen.set(symbol,latest.published);
-          if(!previous || latest.published<=previous)continue;
-          set(old=>[{symbol,item:latest},...old.filter(row=>row.symbol!==symbol)]);
+          const items=(await getNews(symbol,true)).items.filter(s=>s.kind==='news');
+          if(!active || !items.length)continue;
+          const result=headlineUpdate(items,prefs.newsKeywords||'',seen.get(symbol));
+          seen.set(symbol,result);
+          const {latest}=result;
+          if(!latest)continue;
+          set(old=>[{symbol,item:latest},...old.filter(row=>row.symbol!==symbol)].slice(0,10));
           if(prefs.notifications && 'Notification' in window && Notification.permission==='granted'){
-            new Notification(symbol+' news',{body:latest.title,tag:latest.url||latest.title});
+            new Notification(symbol+' news',{body:latest.title,tag:headlineKey(latest)});
           }
         }catch{ /* retry on the next refresh */ }
       }
+      if(active)timer=window.setTimeout(refresh,300000);
     }
     refresh();
-    const timer=setInterval(refresh,300000);
-    return ()=>{active=false;clearInterval(timer);};
-  },[symbols,prefs.notifications]);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[symbols,prefs.notifications,prefs.newsKeywords]);
   return <>{stories.map(({symbol,item})=><div className="notice" role="status" key={symbol}>
     <a href={'#stock-'+symbol}>{symbol} · {item.title}</a>{' '}
     <button className="textbtn" onClick={()=>set(old=>old.filter(r=>r.symbol!==symbol))}>Dismiss</button>
@@ -419,7 +427,12 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
         {visible('Alerts') && <section className="deskpanel"><div className="row spread"><h2>Alerts</h2><a href="#stocks">Find stocks ↗</a></div>
           {!prefs.rules.length && <p className="dim">Open a stock and choose Set alert for a price, daily move or earnings date.</p>}
           {!state.sample && <><label className="news-choice"><input type="checkbox" checked={!!prefs.newsAlerts} onChange={e=>update({newsAlerts:e.target.checked})}/>Watchlist news alerts</label>
-            <small>Latest headline for the first five stocks in this list. Sources refresh about every 30 minutes.</small></>}
+            {prefs.newsAlerts && <div className="alert-options">
+              <label className="news-choice"><input type="checkbox" checked={!!prefs.newsHoldings} onChange={e=>update({newsHoldings:e.target.checked})}/>Include stock holdings</label>
+              <label>Headline keywords<input type="text" maxLength={120} defaultValue={prefs.newsKeywords||''} placeholder="earnings, merger, dividend" onBlur={e=>update({newsKeywords:e.target.value.trim()})}
+                onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
+              <small>Press Enter to save. Match any comma-separated phrase or leave blank for all headlines. Checks up to five stocks every five minutes, rotating through the list. The first check sets a baseline.</small>
+            </div>}</>}
           {permission!=='unsupported' && <button className="textbtn" onClick={async()=>{
             if(prefs.notifications && permission==='granted'){update({notifications:false});return;}
             const next=await Notification.requestPermission();

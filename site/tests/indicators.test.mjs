@@ -29,3 +29,17 @@ test('Flat and falling series, range extrema and Wilder smoothing', () => {
   const move = indicators(bars(i => i <= 14 ? 10+i : 23));
   assert.ok(Math.abs(move.rsi[15] - 100 * 13 / 14) < 1e-9);
 });
+
+test('moving averages and true range use only observed bars',()=>{
+  const series=bars(i=>100+i);
+  const result=indicators(series);
+  assert.equal(result.short[8],104);
+  assert.equal(result.long[20],110);
+  assert.equal(result.vwma[19],109.5);
+  assert.ok(Math.abs(result.atr[13]-2)<1e-10);
+  assert.equal(result.atr[12],null);
+  series[20][5]=0;
+  assert.equal(indicators(series).vwma[20],110);
+  series.forEach(b=>b[5]=0);
+  assert.equal(indicators(series).vwma[30],null);
+});

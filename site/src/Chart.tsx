@@ -3,7 +3,7 @@ import { usd, type Stock, type State } from './data';
 import { indicators, levels, type Bar, type Series } from './indicators';
 import './chart.css';
 
-const tools = ['SMA 20', 'Bollinger', 'RSI 14', 'MACD', 'Support / resistance'];
+const tools = ['SMA 20', 'Bollinger', 'RSI 14', 'MACD', 'Support / resistance', 'EMA 9/21', 'VWMA 20', 'ATR 14'];
 const show = (n: number | null) => n == null ? '—' : n.toFixed(2);
 const valid = (n: number | null): n is number => n !== null;
 function curve(values: Series, x: (i:number)=>number, y: (v:number)=>number, color: string, dashed = false) {
@@ -39,8 +39,14 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
   const [span, setSpan] = useState('1D'), [history, setHistory] = useState<History>();
   const [zoom, setZoom] = useState(1), [offset, setOffset] = useState(0), [cursor, setCursor] = useState(-1);
   const [error, setError] = useState('');
-  const [active,setActive] = useState<string[]>([]), [drawing,setDrawing] = useState(false);
+  const [active,setActive] = useState<string[]>(()=>{
+    try {
+      const saved=JSON.parse(localStorage.getItem('quorum-studies')||'[]');
+      return Array.isArray(saved) ? tools.filter(t=>saved.includes(t)) : [];
+    }catch{return []}
+  }), [drawing,setDrawing] = useState(false);
   const [points,setPoints] = useState<string[]>([]);
+  useEffect(()=>{try{localStorage.setItem('quorum-studies',JSON.stringify(active))}catch{}},[active]);
   const study = useMemo(() => indicators(history?.bars ?? []), [history]);
   const enabled = !state.sample && !state.public;
   useEffect(() => {
@@ -74,12 +80,14 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
   const bars = history?.bars ?? [], count = Math.min(bars.length, Math.max(8, Math.ceil(bars.length / zoom)));
   const first = Math.max(0, bars.length - count - offset), visible = bars.slice(first, first + count);
   const focus = cursor >= 0 && cursor < count ? cursor : count - 1, selected = visible[focus];
-  const [average,bands,rsiOn,macdOn,levelsOn] = tools.map(name => active.includes(name));
+  const [average,bands,rsiOn,macdOn,levelsOn,emaOn,vwmaOn,atrOn] = tools.map(name => active.includes(name));
   const subset = (values: Series) => values.slice(first, first + count);
   const sma = subset(study.sma), upper = subset(study.upper), lower = subset(study.lower);
   const rsi = subset(study.rsi), macd = subset(study.macd), signal = subset(study.signal);
   const extrema = levels(visible);
-  const overlay = bands ? [...upper, ...lower] : average ? sma : [];
+  const short=subset(study.short), long=subset(study.long), vwma=subset(study.vwma);
+  const overlay = [...(bands ? [...upper,...lower] : average ? sma : []),
+    ...(emaOn ? [...short,...long] : []), ...(vwmaOn ? vwma : [])];
   const lo = Math.min(extrema.support, ...overlay.filter(valid)), hi = Math.max(extrema.resistance, ...overlay.filter(valid));
   const volume = Math.max(1, ...visible.map(b => b[5])), step = 900 / Math.max(1, count);
   const x = (i: number) => (i + .5) * step;
@@ -129,6 +137,9 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
         {(average || bands) && <span>SMA 20 <b>{show(sma[focus])}</b></span>}
         {bands && <span>Bollinger ±2σ <b>{show(lower[focus])} – {show(upper[focus])}</b></span>}
         {(average || bands) && !sma.some(valid) && <span>Moving averages need 20 bars. Try another range.</span>}
+        {emaOn && <span title="Exponential moving averages give more weight to recent closes.">EMA 9 / 21 <b>{show(short[focus])} / {show(long[focus])}</b> (dashed 21)</span>}
+        {vwmaOn && <span title="Average close weighted by volume over 20 bars.">VWMA 20 <b>{show(vwma[focus])}</b></span>}
+        {atrOn && <span title="Average true range includes gaps from the previous close.">ATR 14 · average range <b>{show(study.atr[first+focus])} USD</b></span>}
         {levelsOn && <span>Visible low / high · Support <b>{usd(extrema.support)}</b> · Resistance <b>{usd(extrema.resistance)}</b></span>}
       </div>
       <div className="candle-area">
@@ -150,6 +161,8 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
               <rect x={left} width={width} y={336-v/volume*60} height={v/volume*60} opacity=".48"/>
             </g>;
           })}
+          {emaOn && <>{curve(short,x,y,'var(--good)')}{curve(long,x,y,'var(--good)',true)}</>}
+          {vwmaOn && curve(vwma,x,y,'var(--bad)',true)}
           {(average || bands) && curve(sma,x,y,'var(--study)')}
           {bands && <>{curve(upper,x,y,'var(--study)',true)}{curve(lower,x,y,'var(--study)',true)}</>}
           {levelsOn && <path d={'M0 '+y(extrema.support)+'h900 M0 '+y(extrema.resistance)+'h900'} stroke="var(--ink)" strokeDasharray="7 4" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>}

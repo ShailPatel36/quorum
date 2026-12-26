@@ -68,6 +68,13 @@ export function Scorecard({card}:{card:Card}){
     <div className="test-grid"><span>Market</span><span>Flat</span><span>Trend</span><span>Model</span></div>
     {rows.map(([name,errors])=><div className="test-grid" key={name}><span>{name}</span>{errors.map((v,i)=><b key={i} className={v===Math.min(...errors)?'good':''}>{usd(v)}</b>)}</div>)}
     <small>Mean absolute miss per $100, weighting dates equally. Flat keeps the close. Trend uses shared drift scaled by volatility. Rising and falling use the median 13-week price change known at the start of each test. Lower is better.</small>
+    {card.blend_test && <>
+      <h3>Would a smaller forecast move help?</h3>
+      <p>We tested a price halfway between the model estimate and the starting close. Compare its average miss per $100 with the method Quorum selected at each date.</p>
+      <div className="test-grid"><span>Dates</span><span>Selected</span><span>Blend</span><span>Blend wins</span></div>
+      {Object.entries(card.blend_test).map(([key,r])=><div key={key} className="test-grid"><span>{key==='all'?'Full test':'Last '+r.dates}</span><b>{usd(r.selected)}</b><b>{usd(r.blend)}</b><span>{r.wins}/{r.dates}</span></div>)}
+      <small>Experimental only. Longer forecast periods can overlap, so consecutive results may be related.</small>
+    </>}
   </details>
 }
 

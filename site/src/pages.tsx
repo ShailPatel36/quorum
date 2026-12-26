@@ -1,3 +1,5 @@
+import { headlineKey, matchesHeadline } from './analytics';
+import { useWallet } from './wallet';
 import { Lab, Scorecard } from './lab';
 import { Health, Screen } from './insights';
 import { defaults, metrics, qualifies, type Filters } from './analytics';
@@ -124,11 +126,70 @@ export function Stocks({ stocks, state, accuracy }: { stocks: Stock[]; state: St
     {!rows.length && <p className="empty">No matches. Try clearing filters or changing the company name.</p>}{rows.length > n && <button type="button" className="btn line-btn" onClick={() => setN(n + 50)}>Show more ({(rows.length - n).toLocaleString('en-US')} left)</button>}</>}</div>;
 }
 
-export function News({ stocks, pick }: { stocks: Stock[]; pick: (s: string) => void }) {
+function Following({ids}:{ids:string[]}){
+  const [limit,more]=useState(6),[filter,search]=useState('');
+  const [hits,set]=useState<Record<string,Story[]|null>>({});
+  const [revision,reload]=useState(0);
+  const key=ids.slice(0,limit).join(',');
+  useEffect(()=>{
+    let active=true;
+    const list=key.split(',').filter(Boolean);
+    async function fetchBatch(){
+      for(let i=0;i<list.length && active;i+=3){
+        await Promise.all(list.slice(i,i+3).map(async symbol=>{
+          let rows:Story[]|null=null;
+          try{rows=(await getNews(symbol,true)).items.filter(s=>s.kind==='news')}catch{}
+          if(active)set(old=>({...old,[symbol]:rows}));
+        }));
+      }
+    }
+    void fetchBatch();
+    const timer=setTimeout(()=>reload(v=>v+1),300000);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[key,revision]);
+  const selected=ids.slice(0,limit);
+  const seen=new Map<string,{item:Story;symbols:string[]}>();
+  for(const symbol of selected){
+    for(const item of hits[symbol]||[]){
+      if(!matchesHeadline(item,filter))continue;
+      const id=headlineKey(item);
+      const row=seen.get(id)??{item,symbols:[]};
+      if(!row.symbols.includes(symbol))row.symbols.push(symbol);
+      seen.set(id,row);
+    }
+  }
+  const stories=[...seen.values()].sort((a,b)=>Date.parse(b.item.published)-Date.parse(a.item.published));
+  const waiting=selected.filter(id=>hits[id]===undefined).length;
+  const failed=selected.filter(id=>hits[id]===null);
+  return <section className="following">
+    <h2>Watchlist and holdings</h2>
+    <label>Filter headlines<input type="search" value={filter} onChange={e=>search(e.target.value)} placeholder="earnings, merger, dividend"/></label>
+    <p role="status">{waiting?'Checking '+waiting+' stocks…':stories.length+' headlines from '+selected.length+' of '+ids.length+' stocks'}</p>
+    {!!failed.length && <p>Unavailable for {failed.join(', ')}. <button className="textbtn" onClick={()=>reload(v=>v+1)}>Retry</button></p>}
+    {limit<ids.length && <button className="btn line-btn" onClick={()=>more(limit+6)}>Include more stocks</button>}
+    {stories.map(({item,symbols})=><article key={headlineKey(item)}>
+      <div className="row wrap">{symbols.map(symbol=><a key={symbol} href={'#stock-'+symbol}>{symbol}</a>)}</div>
+      <Feed items={[item]}/>
+    </article>)}
+  </section>
+}
+
+export function News({stocks,pick}:{stocks:Stock[];pick:(s:string)=>void}){
+  const {prefs}=useDesk(), wallet=useWallet();
+  const known=new Set(stocks.map(s=>s.symbol));
+  const ids=[...new Set([...prefs.watch,...Object.keys(wallet.owned)])].filter(id=>known.has(id));
+  const [mode,set]=useState<'company'|'following'>(ids.length?'following':'company');
+  return <div className="page narrow"><h1>News</h1>
+    <Seg label="News source" value={mode} set={set} options={[['following','For you'],['company','Company']]}/>
+    {mode==='company'?<CompanyNews stocks={stocks} pick={pick}/>:ids.length?<Following ids={ids}/>:<p>Star a company in <a href="#stocks">Stocks</a> to see its headlines here.</p>}
+  </div>
+}
+
+function CompanyNews({ stocks, pick }: { stocks: Stock[]; pick: (s: string) => void }) {
   const [id, setId] = useState(stocks[0].symbol), [data, setData] = useState<{ items: Story[]; note: string }>(), [show, setShow] = useState<'all' | 'good' | 'bad'>('all'), [n, setN] = useState(10);
   const s = stocks.find(x => x.symbol === id)!; useEffect(() => { let on = true; setData(undefined); setN(10); setShow('all'); getNews(id).then(x => on && setData(x)).catch(e => on && setData({ items: [], note: e.message })); return () => { on = false; }; }, [id]);
   const items = data?.items.filter(i => show === 'all' || i.tone === show) ?? [];
-  return <div className="page narrow"><div className="title"><Logo id={id} name={s.name} size={64} /><h1>{s.name} news</h1></div><div className="filters"><Picker stocks={stocks} id={id} pick={setId} />{data?.items.some(i => i.tone) && <Seg label="Show" value={show} set={setShow} options={[['all', 'Everything'], ['good', 'Good signs'], ['bad', 'Bad signs']]} />}</div>
+  return <div><div className="title"><Logo id={id} name={s.name} size={64} /><h2>{s.name} news</h2></div><div className="filters"><Picker stocks={stocks} id={id} pick={setId} />{data?.items.some(i => i.tone) && <Seg label="Show" value={show} set={setShow} options={[['all', 'Everything'], ['good', 'Good signs'], ['bad', 'Bad signs']]} />}</div>
     {!data ? <p className="dim">Loading news</p> : items.length ? <><Feed items={items.slice(0, n)} />{data.note && <p className="small dim">{data.note}</p>}</> : <p className="empty">{data.note || 'Nothing here right now.'}</p>}<div className="row wrap">{items.length > n && <button type="button" className="btn line-btn" onClick={() => setN(n + 10)}>Show more ({items.length - n} left)</button>}<button type="button" className="btn" onClick={() => pick(id)}>Open {s.name}</button></div></div>;
 }
 
