@@ -233,10 +233,20 @@ remove survivorship bias. Changing the backtest parameters does not train a new 
 
 Local accounts use data/accounts.db by default. Set QUORUM_ACCOUNTS=0 to disable
 them or QUORUM_DATABASE_URL to a PostgreSQL connection URI for journal storage.
-Journal entries belong to the signed-in account. The wallet, watchlists and alerts remain
-browser-local. Market research, model quotas and broker access are shared server resources.
+Journal entries belong to the signed-in account. In Journal > Account settings, choose
+**Import browser workspace** to copy local practice data or **Start fresh** to create
+a separate practice portfolio. Confirm with **Enable sync**. Signing out restores the
+original local workspace. Other devices on the same server check for updates every
+30 seconds. On conflicting edits, download the unsaved copy before reloading.
+Account settings also provides JSON export and password-confirmed deletion.
+Demo payment sources and browser permissions stay on the device.
+ Market research, model quotas and broker access are shared server resources.
 Keep the live server on loopback. Journal login does not secure the rest of that server.
-Sessions expire in 12 hours. The service has no password recovery or email verification.
+Sessions expire in 12 hours. Generate a one-use recovery code under Profile and recovery
+and store it privately. For email verification and reset codes, configure QUORUM_SMTP_HOST,
+QUORUM_SMTP_FROM and optionally QUORUM_SMTP_USER and QUORUM_SMTP_PASSWORD in the server
+environment. QUORUM_SMTP_PORT defaults to 465 with implicit TLS. Restart after changes.
+Email codes expire after 15 minutes. A password reset revokes all existing sessions.
 Back up the notebook database separately before upgrades.
 
 The public Docker image uses invented market data and disables account creation by default.

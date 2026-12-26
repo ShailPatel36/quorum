@@ -1,3 +1,5 @@
+import { AccountPanel, Recovery } from './account';
+import { dirty, refreshProfile, useProfile } from './sync';
 import { useEffect, useRef, useState } from 'react';
 import { pct, usd, type Card, type Stock, type State } from './data';
 import { Change, Picker } from './ui';
@@ -79,6 +81,7 @@ async function account(path:string,method='GET',body?:object,user=''){
   return data;
 }
 export function Journal({stocks,symbol}:{stocks:Stock[];symbol:string}){
+  const profile=useProfile();
   const owner=useRef<string|undefined>(undefined);
   const [book,set]=useState<Notebook|null>(),[register,mode]=useState(false),[busy,wait]=useState(false),[error,fail]=useState('');
   const [id,pick]=useState(symbol),[note,write]=useState(''),[remove,confirm]=useState('');
@@ -91,19 +94,20 @@ export function Journal({stocks,symbol}:{stocks:Stock[];symbol:string}){
   }
   useEffect(()=>{run();const hide=()=>{if(document.hidden){set(undefined);confirm('')}else run()};document.addEventListener('visibilitychange',hide);return()=>document.removeEventListener('visibilitychange',hide)},[]);
   return <div className="page notebook"><h1>Research journal</h1>
-    <p className="dim">Your account saves journal entries on this server. Practice holdings and watchlists stay in this browser and are shared by its users.</p>
+    <p className="dim">Your account saves journal entries on this server. Sign in to choose whether to sync your practice portfolio and watchlists.</p>
     {error && <p role="alert">{error} <button className="textbtn" onClick={()=>run()}>Reload</button></p>}
     {book===undefined ? <p role="status">{busy?'Opening journal…':'Journal unavailable.'}</p> : !book ?
-      <form className="card login" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));run(async()=>{await account(register?'register':'login','POST',data);mode(false)})}}>
+      <><form className="card login" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));run(async()=>{await account(register?'register':'login','POST',data);mode(false);await refreshProfile(true,true)})}}>
         <h2>{register?'Create a journal account':'Sign in'}</h2>
         <label>Username<input name="username" required autoComplete="username" pattern="[A-Za-z0-9_\-]{3,32}" minLength={3} maxLength={32}/></label>
         <small>3–32 letters, numbers, underscores or hyphens.</small>
         <label>Password<input name="password" type="password" required autoComplete={register?'new-password':'current-password'} minLength={12} maxLength={128}/></label>
-        <small>12–128 characters. Sessions expire after 12 hours. Password recovery is unavailable.</small>
+        <small>12–128 characters. Sessions expire after 12 hours.</small>
         <button disabled={busy} className="btn">{register?'Create account':'Sign in'}</button>
         <button className="textbtn" type="button" onClick={()=>{mode(!register);fail('')}}>{register?'Back to sign in':'Create account'}</button>
-      </form> :
-      <><div className="row spread"><b>{book.username}</b><button className="textbtn" disabled={busy} onClick={()=>run(async()=>{await account('session','DELETE');set(null);write('')})}>Sign out</button></div>
+      </form><Recovery/></> :
+      <><div className="row spread"><b>{book.username}</b><button className="textbtn" disabled={busy||dirty()} onClick={()=>run(async()=>{await account('session','DELETE');set(null);write('');await refreshProfile(true,true)})}>Sign out</button></div>
+      {profile.username===book.username && <AccountPanel/>}
       <div className="card entry"><Picker id={id} stocks={stocks} label="Company" pick={pick}/>
         {stock && <p>{stock.symbol} · {usd(stock.price)} {stock.price_source==='weekly_close'?'weekly close':'snapshot'}</p>}
         <label>Investment thesis<textarea rows={4} maxLength={1500} value={note} placeholder="What do you expect, and what would change your mind?" onChange={e=>write(e.target.value)}/></label>

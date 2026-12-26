@@ -9,3 +9,25 @@ header button.quorum-back:hover{background:var(--card);border-color:var(--up)}
 .quorum-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
 @media(max-width:960px){header .quorum-brand{margin-right:auto}}
 @media(min-width:961px) and (max-width:1100px){header:has(.quorum-back) nav a{padding-inline:6px;font-size:14px}}
+
+.q-rail{display:none}
+@media(min-width:1200px){
+  html[data-rail]{--rail:216px}
+  html[data-rail=compact]{--rail:74px}
+  html[data-rail] body{padding-left:var(--rail)}
+  html[data-rail] header nav[aria-label=Main],html[data-rail] header .quorum-brand a{display:none!important}
+  html[data-rail] header .quorum-brand{margin-right:auto}
+  .q-rail{display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;z-index:22;width:var(--rail);box-sizing:border-box;padding:12px;overflow:auto;background:color-mix(in srgb,var(--card) 32%,var(--bg));border-right:1px solid var(--line)}
+  .q-rail nav{display:grid;gap:4px;padding-bottom:24px}
+  .q-rail a,.q-rail button{display:flex;align-items:center;gap:12px;padding:0 12px;min-height:46px;border:0;border-radius:13px;color:var(--dim);background:none;font:inherit;font-weight:550;font-size:15px;text-decoration:none;cursor:pointer}
+  .q-rail button{margin-top:auto}
+  .q-rail a:hover,.q-rail button:hover{background:var(--card);color:var(--ink)}
+  .q-rail a[aria-current]{color:var(--onup);background:var(--up)}
+  .q-rail svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .q-rail .q-logo{font-size:23px;letter-spacing:-1px;font-weight:700;color:var(--ink);margin-bottom:24px}
+  .q-logo svg{color:var(--up);stroke-width:3;width:25px;height:25px}
+  .q-rail hr{border:none;border-top:1px solid var(--line);margin:12px}
+  html:not([data-accounts=true]) .q-rail [data-view=journal],[data-rail=compact] .q-rail span{display:none}
+  [data-rail=compact] .q-rail :is(a,button){justify-content:center;padding:0}
+  [data-rail=compact] .q-rail button svg{transform:rotate(180deg)}
+}

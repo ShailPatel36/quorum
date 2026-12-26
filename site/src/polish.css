@@ -1,0 +1,33 @@
+/* Market overview */
+.dashboard .desk-date{display:block;color:var(--dim);margin-bottom:4px;overflow-wrap:anywhere}
+.dashboard .overview{margin-bottom:22px;font-variant-numeric:tabular-nums}
+.dashboard .overview .card{border-radius:24px;padding:clamp(18px,2vw,30px)}
+.dashboard .overview .balance{background:linear-gradient(115deg,#0c221b,#144a38);color:#f1fff5}
+.overview .balance a{color:#91efba}
+.overview .balance svg{max-width:86px}
+.dashboard .overview h2{font-size:17px}
+.dashboard .overview .row{flex-wrap:wrap;gap:8px}
+.dashboard .overview a{font-size:14px}
+.dashboard .deskpanel{background:color-mix(in srgb,var(--card) 16%,var(--bg))}
+.dashboard .deskpanel>.row{flex-wrap:wrap;gap:8px}
+.candle-area{position:relative}
+.price-tip{position:absolute;top:5%;pointer-events:none;background:var(--side);color:var(--onside);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.6;border-radius:12px;padding:8px 12px;white-space:nowrap}
+.price-tip b{font-size:16px}
+.account-panel,.security,.sync-warning,.sync-confirm{margin-block:18px;overflow-wrap:anywhere}
+.account-panel p,.security p{color:var(--dim);line-height:1.55}
+.account-panel .row,.security form,.sync-warning{gap:12px}
+.security{border-top:1px solid var(--line);padding-top:16px}
+.security summary{font-weight:600;cursor:pointer}
+.security form{display:flex;align-items:end;flex-wrap:wrap;margin:18px 0}
+.security label{flex:1 1 220px;min-width:0}
+.security input{display:block;width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:12px;border-radius:12px;font:inherit}
+.security .danger{background:var(--bad);color:var(--bg)}
+.sync-state{color:var(--good);font-size:14px}
+.sync-warning,.sync-confirm{padding:16px;border-radius:16px;background:var(--card)}
+.sync-warning{justify-content:center;border:1px solid var(--mid)}
+@media(max-width:590px){
+  .overview .balance strong{margin-block:8px}
+  .dashboard .overview{gap:10px;margin-bottom:14px}
+  .dashboard .overview .card{border-radius:18px}
+  .account-panel .btn,.security .btn{width:100%;white-space:normal}
+}

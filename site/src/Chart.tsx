@@ -11,6 +11,7 @@ function curve(values: Series, x: (i:number)=>number, y: (v:number)=>number, col
   return <polyline points={points} fill="none" stroke={color} strokeWidth="1.8" strokeDasharray={dashed ? '6 4' : undefined} vectorEffect="non-scaling-stroke"/>;
 }
 type History = { bars: Bar[]; interval: string };
+const recentBars = new Map<string,{at:number;history:History}>();
 const ranges = ['1D', '5D', '1M', '6M', '1Y', '5Y'];
 const date = (at: string, intraday: boolean) => new Date(at).toLocaleString('en-US', {
   timeZone: 'America/New_York', month: 'short', day: 'numeric',
@@ -44,7 +45,9 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
   const enabled = !state.sample && !state.public;
   useEffect(() => {
     if (!enabled) return;
-    setHistory(undefined); setError(''); setCursor(-1); setOffset(0); setZoom(1);
+    const key=stock.symbol+':'+span;
+    const cached=recentBars.get(key);
+    setHistory(cached && Date.now()-cached.at<60000 ? cached.history : undefined); setError(''); setCursor(-1); setOffset(0); setZoom(1);
     setDrawing(false); setPoints([]);
     const controller = new AbortController();
     let timer = 0;
@@ -53,7 +56,12 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
         const response = await fetch('/api/bars/' + encodeURIComponent(stock.symbol) + '?span=' + span, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const next: History = await response.json();
-        if (!controller.signal.aborted) { setHistory(next); setError(''); }
+        if (!controller.signal.aborted) {
+          recentBars.delete(key);
+          recentBars.set(key,{at:Date.now(),history:next});
+          if(recentBars.size>24)recentBars.delete(recentBars.keys().next().value!);
+          setHistory(next); setError('');
+        }
       } catch {
         if (!controller.signal.aborted) setError('Chart update unavailable. Retrying in a minute.');
       }
@@ -124,9 +132,12 @@ export function Chart({ stock, state, status }: { stock: Stock; state: State; st
         {levelsOn && <span>Visible low / high · Support <b>{usd(extrema.support)}</b> · Resistance <b>{usd(extrema.resistance)}</b></span>}
       </div>
       <div className="candle-area">
+        {cursor>=0 && <div className="price-tip" aria-hidden="true" style={{left:((focus+.5)/count*100)+'%',transform:focus<count/2?'translateX(6px)':'translateX(calc(-100% - 6px))'}}>
+          {date(selected[0],intraday)}<br/><b>{usd(selected[4])}</b>
+        </div>}
         <svg viewBox="0 0 900 340" preserveAspectRatio="none" tabIndex={0} role="slider" aria-label="Inspect price bars with arrow keys"
           aria-valuemin={1} aria-valuemax={count} aria-valuenow={focus+1} aria-valuetext={date(selected[0], intraday) + ', close ' + usd(selected[4])}
-          onPointerMove={e => { const rect = e.currentTarget.getBoundingClientRect(); setCursor(Math.floor((e.clientX - rect.left) / rect.width * count)); }}
+          onBlur={()=>setCursor(-1)} onPointerMove={e => { const rect = e.currentTarget.getBoundingClientRect(); setCursor(Math.floor((e.clientX - rect.left) / rect.width * count)); }}
           onPointerLeave={e => { if (e.pointerType === 'mouse') setCursor(-1); }}
           onClick={e => { const rect = e.currentTarget.getBoundingClientRect(); selectBar(Math.max(0,Math.min(count-1,Math.floor((e.clientX-rect.left)/rect.width*count)))); }}
           onKeyDown={e => { if (e.key === 'Enter') selectBar(focus); if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setCursor(Math.max(0, Math.min(count - 1, focus + (e.key === 'ArrowLeft' ? -1 : 1)))); } }}>

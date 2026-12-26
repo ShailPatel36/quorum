@@ -1,3 +1,5 @@
+import { queueSnapshot, useProfile } from './sync';
+import { portable } from './wallet';
 import { Morning } from './lab';
 import { compareHistory } from './analytics';
 import { Benchmarks, Briefing, Heatmap, ResearchComparison } from './daily';
@@ -8,8 +10,8 @@ import { useWallet } from './wallet';
 
 type Rule = { id: string; symbol: string; kind: string; value: string; fired?: string };
 type Dividend = { id:string; symbol:string; date:string; cents:number };
-type Settings = { hidden?:string[]; dividends?: Dividend[]; newsAlerts?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
-type Point = { date: string; profit: number; equity?:number; spy?:number };
+export type Settings = { hidden?:string[]; dividends?: Dividend[]; newsAlerts?:boolean; notifications?:boolean; otherLists?: {name:string; symbols:string[]}[]; active?:string; watch: string[]; compare: string[]; rules: Rule[] };
+export type Point = { date: string; profit: number; equity?:number; spy?:number };
 type Account = { total: number; gain: number; partial: boolean; positions: [string, number][]; history: Point[] };
 const Context = createContext<{ prefs: Settings; update: (patch: Partial<Settings>) => void; account: Account } | null>(null);
 export const useDesk = () => useContext(Context)!;
@@ -32,11 +34,13 @@ function check(rule: Rule, s?: Stock) {
 }
 
 export function Workspace({ stocks, state, children }: { stocks: Stock[]; state?: State; children: ReactNode }) {
+  const {data}=useProfile();
   const key = 'quorum-desk-v1-' + (state?.sample ? 'demo' : 'market');
-  const [prefs, set] = useState<Settings>(() => load(key, { watch: [], compare: [], rules: [] }));
+  const [prefs, set] = useState<Settings>(() => data?.prefs ?? load(key, { watch: [], compare: [], rules: [] }));
   const spy = state?.benchmarks?.SPY?.price;
   const [failed, fail] = useState(false);
   useEffect(()=>{
+    if(data)return;
     const sync=(event:StorageEvent)=>{
       if(event.key!==key || !event.newValue)return;
       try{
@@ -58,6 +62,7 @@ export function Workspace({ stocks, state, children }: { stocks: Stock[]; state?
   },[prefs.rules,prefs.notifications]);
   const update = (patch: Partial<Settings>) => set(old => ({ ...old, ...patch }));
   useEffect(() => {
+    if(data)return;
     try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { fail(true); }
   }, [key, prefs]);
   useEffect(() => {
@@ -75,7 +80,7 @@ export function Workspace({ stocks, state, children }: { stocks: Stock[]; state?
   }
   const total = positions.reduce((sum, [, v]) => sum + v, 0), gain = total - w.put / 100;
   const historyKey = key + '-history';
-  const [saved, save] = useState<Point[]>(() => load(historyKey, []));
+  const [saved, save] = useState<Point[]>(() => data?.history ?? load(historyKey, []));
   const date = today(), start = w.log[w.log.length - 1]?.at;
   const since = start ? new Date(start).toLocaleDateString('sv-SE') : date;
   useEffect(() => {
@@ -87,8 +92,12 @@ export function Workspace({ stocks, state, children }: { stocks: Stock[]; state?
     });
   }, [stocks, partial, gain, date, since, total, spy]);
   useEffect(() => {
+    if(data)return;
     try { localStorage.setItem(historyKey, JSON.stringify(saved)); } catch { fail(true); }
   }, [saved, historyKey]);
+  useEffect(()=>{
+    if(data)queueSnapshot({prefs,history:saved,wallet:portable(w)});
+  },[prefs,saved,w,data]);
   return <Context.Provider value={{ prefs, update, account: { total, gain, partial, positions, history: saved } }}>
     {prefs.newsAlerts && !state?.sample && !!stocks.length && <NewsAlerts/>}
     {failed && <p className="banner">Browser storage unavailable. Changes will last only until you reload.</p>}
@@ -329,6 +338,7 @@ function Headlines({ symbol }: { symbol: string }) {
 
 export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
   const { prefs, update, account } = useDesk();
+  const profile=useProfile();
   const [permission, setPermission]=useState('Notification' in window ? Notification.permission : 'unsupported');
   const [mode, select] = useState('Active');
   const [editing,edit]=useState(false);
@@ -360,21 +370,24 @@ export function Dashboard({ stocks,state }: { stocks: Stock[];state:State }) {
     </div>;
   };
   return <div className="page dashboard">
-    <div className="row spread wrap"><div className="row wrap"><h1>Dashboard</h1>{state.accounts && <a className="tune" href="#journal">Journal</a>}<button className="tune" aria-expanded={editing} onClick={()=>edit(!editing)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>{editing?'Done':'Customize'}</button></div><Picker id="" stocks={stocks} label="Find a stock" pick={id => { location.hash = 'stock-'+id; }}/></div>
+    <div className="row spread wrap"><div className="row wrap"><div><small className="desk-date">{profile.display ? profile.display+' · ' : ''}{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</small><h1>Dashboard</h1></div>{state.accounts && <a className="tune" href="#journal">Journal</a>}<button className="tune" aria-expanded={editing} onClick={()=>edit(!editing)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>{editing?'Done':'Customize'}</button></div><Picker id="" stocks={stocks} label="Find a stock" pick={id => { location.hash = 'stock-'+id; }}/></div>
     {editing && <div className="widget-edit"><div className="row spread wrap"><b>Show on dashboard</b><button className="textbtn" onClick={()=>update({hidden:[]})}>Restore all</button></div>
       <div className="chipset">{widgets.filter(name=>!state.sample || !['Benchmarks','Briefing'].includes(name)).map(name=><button key={name} aria-pressed={visible(name)} onClick={()=>update({hidden:toggle(hidden,name)})}>{visible(name)?'\u2713 ':''}{name}</button>)}</div>
     </div>}
     {visible('Benchmarks') && <Benchmarks state={state}/>}
-    {visible('Morning briefing') && <Morning stocks={stocks} ids={[...new Set([...prefs.watch,...account.positions.slice(1).map(([id])=>id)])]} state={state} gain={account.gain}/>}
-    {biggest && <div className="watch-note"><b>{prefs.active || 'Favorites'} &middot; </b>{followed.filter(s=>s.day!>0).length} of {followed.length} advancing. Largest move <a href={'#stock-'+biggest.symbol}>{biggest.symbol} {pct(biggest.day!,2)}</a>. <button className="textbtn" onClick={()=>{if(!visible('Briefing')) update({hidden:hidden.filter(h=>h!=='Briefing')});focusOn(biggest.symbol);requestAnimationFrame(()=>document.querySelector('.focus-brief')?.scrollIntoView({block:'center'}));}}>Read briefing</button></div>}
-    <div className="deskgrid">
+    <div className="deskgrid overview">
       <section className="card"><div className="row spread"><h2>Market breadth</h2><a href="#home">Market map ↗</a></div>
         {sorted.length ? <><strong>{Math.round(up/sorted.length*100)}% advancing</strong><div className="votes"><i style={{flexGrow:up}}/><i style={{flexGrow:flat}}/><i style={{flexGrow:down}}/></div>
         <div className="row spread"><span>{up} up</span><span>{flat} flat</span><span>{down} down</span></div></> : 'Waiting for daily changes.'}
       </section>
       <section className="card balance"><div className="row spread"><h2>Practice portfolio</h2><a href="#money">Portfolio ↗</a></div>
-        <strong>{usd(account.total)}</strong>{account.partial ? 'Estimate includes older prices or cost' : usd(account.gain)+' profit / loss'}
+        <div className="row spread wrap"><strong>{usd(account.total)}</strong>
+        {account.history.length>1 && <span title="Daily profit and loss"><Spark line={account.history.map(p=>p.profit)} up={account.gain>=0}/></span>}</div>{account.partial ? 'Estimate includes older prices or cost' : usd(account.gain)+' profit / loss'}
       </section>
+    </div>
+    {visible('Morning briefing') && <Morning stocks={stocks} ids={[...new Set([...prefs.watch,...account.positions.slice(1).map(([id])=>id)])]} state={state} gain={account.gain}/>}
+    {biggest && <div className="watch-note"><b>{prefs.active || 'Favorites'} &middot; </b>{followed.filter(s=>s.day!>0).length} of {followed.length} advancing. Largest move <a href={'#stock-'+biggest.symbol}>{biggest.symbol} {pct(biggest.day!,2)}</a>. <button className="textbtn" onClick={()=>{if(!visible('Briefing')) update({hidden:hidden.filter(h=>h!=='Briefing')});focusOn(biggest.symbol);requestAnimationFrame(()=>document.querySelector('.focus-brief')?.scrollIntoView({block:'center'}));}}>Read briefing</button></div>}
+    <div className="deskgrid">
       <div>
         <section className="deskpanel"><div className="row spread"><h2>Watchlist</h2><a href="#stocks/compare">Compare stocks ↗</a></div>
           <div className="list-tools">

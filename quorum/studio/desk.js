@@ -292,6 +292,7 @@ async function start() {
     const requested=new URLSearchParams(location.search).get('symbol')?.toUpperCase()
     const data=await get('desk?directory=true&symbol='+encodeURIComponent(requested || ''))
     state=data.state
+    document.documentElement.dataset.accounts=String(!!state.accounts)
     connection()
     if (!state.forecast) {
       $('loading').hidden=false

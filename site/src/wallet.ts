@@ -1,4 +1,4 @@
-// Pretend money, kept in this browser only. No payment service is contacted and no card can be typed in.
+// Practice money, optionally synced to the account. No payment service is contacted and no card can be typed in.
 import { useSyncExternalStore } from 'react';
 
 export type Source = { id: string; kind: 'debit' | 'credit' | 'bank'; name: string; number: string; fails?: string; balance?: number };
@@ -19,9 +19,19 @@ export const DEMO_BANK: Source[] = [
 export const MOST_PER_ORDER = 5000, MOST_PER_MOVE = 10000;
 
 const KEY = 'quorum-wallet-2';
-const fresh = (): Wallet => ({ cash: 100_000, put: 100_000, owned: {}, sources: DEMO_CARDS.slice(0, 2),
+export const fresh = (): Wallet => ({ cash: 100_000, put: 100_000, owned: {}, sources: DEMO_CARDS.slice(0, 2),
   log: [{ at: new Date().toISOString(), text: 'Added money', detail: 'Welcome money', amount: 100_000 }] });
 let state = load();
+let accountMode=false;
+export type PortableWallet=Omit<Wallet,'sources'>;
+export function portable(w:Wallet):PortableWallet {
+  return {cash:w.cash,put:w.put,owned:w.owned,log:w.log};
+}
+export function switchWallet(data?:PortableWallet) {
+  accountMode=!!data;
+  state=data?{...data,sources:DEMO_CARDS.slice(0,2)}:load();
+  listeners.forEach(f=>f());
+}
 const listeners = new Set<() => void>();
 
 function load(): Wallet {
@@ -30,13 +40,14 @@ function load(): Wallet {
 }
 // A practice trade in another tab should also update this tab's holdings.
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+  if (accountMode) return;
   if (event.key !== KEY && event.key !== null) return;
   state = load();
   listeners.forEach(f => f());
 });
 function save(next: Wallet) {
   state = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* still works until the page closes */ }
+  if(!accountMode) try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* still works until the page closes */ }
   listeners.forEach(f => f());
 }
 export const useWallet = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, () => state);

@@ -1,7 +1,7 @@
-"""Private research notebooks. No brokerage credentials or wallet data are synchronized."""
+"""Account sessions and journals. Practice sync is opt-in."""
 from contextlib import contextmanager
 from hashlib import sha256
-import re
+from .profiles import mount_profiles
 import secrets
 import sqlite3
 from threading import BoundedSemaphore
@@ -67,6 +67,8 @@ def mount_accounts(app, settings):
         if not row:
             raise HTTPException(401, "Sign in to open your journal.")
         return row[0]
+
+    mount_profiles(app,settings,store,identity,hasher,slots,market)
 
     @app.post("/api/account/{action}")
     def authenticate(action: str, body: Login, request: Request, response: Response):

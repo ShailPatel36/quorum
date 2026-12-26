@@ -73,6 +73,9 @@ def create(engine):
             return JSONResponse({"detail": "This request came from another site"}, 403)
         private = accounts and request.url.path.startswith("/api/account/")
         if private and request.method not in ("GET", "HEAD"):
+            length=request.headers.get("content-length","0" if request.method=="DELETE" else "")
+            if not length.isdigit() or int(length) > (2100000 if request.url.path=="/api/account/workspace" else 16384):
+                return JSONResponse({"detail":"Check the request size."},413)
             if request.headers.get("x-quorum") != "journal" or (origin and urlsplit(origin).netloc != request.url.netloc):
                 return JSONResponse({"detail": "Open the journal in Quorum."}, 403)
             limiter = logins if request.method == "POST" else writes
@@ -134,7 +137,7 @@ def create(engine):
 
     @app.get("/api/desk")
     async def desk(symbol: str = "", directory: bool = False):
-        state = engine.state()
+        state = {**engine.state(), "accounts": accounts}
         if not state["forecast"]:
             return {"state": state}
         ticker = symbol.upper()
