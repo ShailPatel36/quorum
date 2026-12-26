@@ -68,3 +68,30 @@ export function compareHistory(history:Snapshot[]) {
   }
   return points;
 }
+
+import type { Entry, Wallet } from './wallet';
+
+// Remaining cost plus cash reconciles past sales even for older logs without trade metadata.
+export function profitBreakdown(w:Wallet, marketValue:number) {
+  const basis=Object.values(w.owned).reduce((sum,p)=>sum+p.cost,0);
+  return { realized:(w.cash+basis-w.put)/100, open:marketValue-basis/100 };
+}
+
+export function activityRows(log:Entry[], transfers:boolean, query='', direction='', from='', to='') {
+  const term=query.trim().toLowerCase();
+  return log.filter(row=>{
+    if(['Added money','Withdrew money'].includes(row.text)!==transfers)return false;
+    if(direction && !row.text.startsWith(direction))return false;
+    if(term && ![row.symbol,row.text,row.detail].join(' ').toLowerCase().includes(term))return false;
+    if(!from && !to)return true;
+    const date=new Date(row.at).toLocaleDateString('sv-SE');
+    return (!from || date>=from) && (!to || date<=to);
+  });
+}
+
+export function activityCsv(rows:Entry[]) {
+  const quote=(s:string)=>'"'+(/^[\s]*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"';
+  const header='Time (UTC),Activity,Symbol,Quantity,Unit price (USD),Cash change (USD),Realized P/L (USD),Details';
+  return [header,...rows.map(r=>[quote(r.at),quote(r.text),quote(r.symbol??''),r.qty??'',r.price??'',
+    (r.amount/100).toFixed(2),r.realized==null?'':(r.realized/100).toFixed(2),quote(r.detail)].join(','))].join('\r\n');
+}

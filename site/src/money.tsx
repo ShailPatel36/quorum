@@ -1,7 +1,9 @@
+import { activityCsv, activityRows, profitBreakdown } from './analytics';
+import { useProfile } from './sync';
 import { Stress } from './insights';
 import { Backup, Income, Performance } from './workspace';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { amount, COINS, coinsReady, day, pct, usd, type Stock } from './data';
+import { amount, COINS, coinsReady, pct, usd, type Stock } from './data';
 import { PaperAccount } from './paper';
 import { BankCard, Change, Dialog, Line, Logo, Seg } from './ui';
 import { DEMO_BANK, DEMO_CARDS, link, move, moveCheck, reset, trade, tradeCheck, unlink, useWallet } from './wallet';
@@ -87,10 +89,45 @@ function LinkBank({ close }: { close: () => void }) {
 
 function Activity({ transfers = false }: { transfers?: boolean }) {
   const w = useWallet(), [limit, setLimit] = useState(12);
-  const entries = w.log.filter(l => ['Added money', 'Withdrew money'].includes(l.text) === transfers);
-  if (!entries.length) return null;
-  return <section><h2>{transfers ? 'Deposits and withdrawals' : 'Trade history'}</h2><ul className="list log">{entries.slice(0, limit).map((l, i) => <li key={l.at + i}><span><b>{l.text}</b><small>{l.detail}, {day(l.at)}</small></span><b className={'end ' + (l.amount > 0 ? 'good' : '')}>{l.amount > 0 ? '+' : '−'}{usd(Math.abs(l.amount) / 100)}</b></li>)}</ul>
-    {entries.length > limit && <button className="textbtn" onClick={() => setLimit(limit + 12)}>Show more</button>}
+  const [filters,setFilters]=useState({query:'',direction:'',from:'',to:''});
+  const {query,direction,from,to}=filters;
+  const change=(key:keyof typeof filters,value:string)=>{
+    setFilters({...filters,[key]:value});
+    setLimit(12);
+  };
+  const all=activityRows(w.log,transfers);
+  if (!all.length) return null;
+  const entries=activityRows(all,transfers,query,direction,from,to);
+  const net=entries.reduce((sum,r)=>sum+r.amount,0);
+  const invalid=!!(from && to && from>to);
+  const download=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([activityCsv(entries)],{type:'text/csv;charset=utf-8'}));
+    a.download=transfers?'quorum-transfers.csv':'quorum-trades.csv';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  };
+  return <section className="activity">
+    <div className="row spread wrap"><h2>{transfers?'Deposits and withdrawals':'Trade history'}</h2>
+      <button className="textbtn" disabled={!entries.length} onClick={download}>Download CSV</button></div>
+    <div className="activity-controls">
+      <label>Search history<input type="search" placeholder={transfers?'Source or description':'Company or ticker'} value={query} onChange={e=>change('query',e.target.value)}/></label>
+      <label>Activity<select value={direction} onChange={e=>change('direction',e.target.value)}>
+        <option value="">All</option>
+        {(transfers?['Added money','Withdrew money']:['Bought','Sold']).map(d=><option key={d}>{d}</option>)}
+      </select></label>
+      <label>From<input type="date" value={from} onChange={e=>change('from',e.target.value)}/></label>
+      <label>Through<input type="date" value={to} onChange={e=>change('to',e.target.value)}/></label>
+    </div>
+    <div className="row spread wrap"><small role="status">{invalid?'Choose an end date on or after the start date.':entries.length?
+      entries.length+' of '+all.length+' · Net cash change '+usd(net/100):'No matching activity.'}</small>
+      {(query||direction||from||to) && <button className="textbtn" onClick={()=>{setFilters({query:'',direction:'',from:'',to:''});setLimit(12)}}>Clear filters</button>}</div>
+    <ul className="list log">{entries.slice(0,limit).map((l,i)=><li key={l.at+i}>
+      <span><b>{l.text}{l.symbol && ' · '+l.symbol}</b><small>{l.detail} · {new Date(l.at).toLocaleString()}</small>
+        {l.realized!=null && <small>Realized P/L <Change v={l.realized} text={usd(l.realized/100)}/></small>}</span>
+      <b className={'end '+(l.amount>0?'good':'')}>{l.amount>0?'+':'−'}{usd(Math.abs(l.amount)/100)}</b>
+    </li>)}</ul>
+    {entries.length>limit && <button className="textbtn" onClick={()=>setLimit(limit+12)}>Show more</button>}
   </section>;
 }
 
@@ -109,15 +146,24 @@ export function Portfolio({ stocks, paper, sample }: { stocks: Stock[]; paper?: 
   }).sort((a,b) => (b.value ?? b.cost) - (a.value ?? a.cost));
   const held = rows.reduce((sum,r) => sum + (r.value ?? r.cost), 0);
   const total = held + w.cash / 100, gain = total - w.put / 100;
+  const profile=useProfile();
+  const {realized,open}=profitBreakdown(w,held);
   const estimated = rows.some(r => r.value == null);
+  const delayed = rows.some(r=>r.label!=='Current price');
   return <div className="page">
     <div className="row spread wrap"><h1>Portfolio</h1><a className="btn" href="#funds">Money &middot; Add or withdraw</a></div>
-    <p className="dim">Practice account &middot; Saved in this browser{paper && ' · Alpaca paper account shown separately below'}</p>
+    <p className="dim">Practice account &middot; {profile.data?profile.username+' · '+profile.status:'Saved in this browser'}{paper && ' · Alpaca paper account shown separately below'}</p>
     <div className="totals card"><div><p>{estimated ? 'Estimated total' : 'Portfolio value'}</p><strong className="huge">{usd(total)}</strong>
       <Change v={gain / Math.max(1, total)} text={(gain > 0 ? '+' : '') + usd(gain) + ' since you started'} /></div>
       <div><p>Available cash</p><b>{usd(w.cash / 100)}</b></div><div><p>Invested value</p><b>{usd(held)}</b></div>
     </div>
     {estimated && <p className="dim">Totals use purchase cost where prices are unavailable.</p>}
+    {delayed && <p className="dim">Some holdings use older trades or weekly closes. See each holding for details.</p>}
+    <section className="profit-breakdown" aria-label="Profit and loss">
+      <div><small>Realized P/L</small><Change v={realized} text={usd(realized)}/><small>From completed sales</small></div>
+      <div><small>{estimated||delayed?'Estimated open P/L':'Open P/L'}</small><Change v={open} text={usd(open)}/><small>On remaining holdings</small></div>
+      <div><small>Net deposits</small><b>{usd(w.put/100)}</b><small>Includes starting cash</small></div>
+    </section>
     <Stress rows={rows} cash={w.cash/100}/>
     <div className="with-side holdings-layout"><div>
       <section><h2>Holdings</h2>

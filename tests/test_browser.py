@@ -49,7 +49,10 @@ def test_browser(sample_site):
         def button(name):
             return page.get_by_role("button", name=name, exact=True)
         def fits():
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate(
+                """Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1)
+                   .slice(0,8).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])""")
         page.goto(url+"dashboard")
         button("Collapse sidebar").click()
         fits()
@@ -107,6 +110,30 @@ def test_browser(sample_site):
         button("Delete").click()
         button("Delete permanently").click()
         page.get_by_text("No entries yet",exact=False).wait_for()
+        page.goto(url+"stock-"+symbol)
+        for side in ("Buy", "Sell"):
+            page.locator(".buybar").get_by_text(side, exact=True).click()
+            if side == "Sell":
+                page.locator(".ticket").get_by_text("50%", exact=True).click()
+            button("Review order" if side=="Buy" else "Review sale").click()
+            with page.expect_response(lambda r: r.url.endswith("/api/account/workspace") and r.request.method=="PUT") as saved:
+                button(side+" with simulated cash").click()
+            assert saved.value.ok
+        page.goto(url+"money")
+        page.reload()
+        page.get_by_label("Search history").fill(symbol.lower())
+        page.get_by_role("combobox",name="Activity",exact=True).select_option("Sold")
+        page.get_by_text("1 of 2",exact=False).wait_for()
+        assert page.locator(".activity .log li").count()==1
+        assert "Realized P/L" in page.locator(".activity .log").inner_text()
+        with page.expect_download() as file:
+            button("Download CSV").click()
+        assert len(file.value.path().read_text(encoding="utf8").splitlines())==2
+        fits()
+        page.goto(url+"funds")
+        page.get_by_label("Search history").fill("Welcome")
+        page.get_by_text("1 of 1",exact=False).wait_for()
+        fits()
         page.goto(url+"stocks/accuracy")
         page.get_by_text("Compare models", exact=True).first.click()
         page.get_by_text("All dates",exact=True).first.wait_for()

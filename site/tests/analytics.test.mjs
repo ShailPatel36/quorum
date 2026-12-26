@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareHistory, defaults, health, metrics, qualifies, scenario } from '../src/analytics.ts';
+import { activityCsv, activityRows, profitBreakdown, compareHistory, defaults, health, metrics, qualifies, scenario } from '../src/analytics.ts';
 
 test('weekly windows are based on changes between closes',()=>{
   const line=Array.from({length:26},(_,i)=>100+i);
@@ -49,4 +49,21 @@ test('SPY comparison excludes cash flows and waits for real prices',()=>{
   assert.equal(points[1].portfolio,10);
   assert.equal(points[1].spy,20);
   assert.equal(points[2].spy,20);
+});
+
+test('open and realized results reconcile after deposits, partial sales and withdrawals',()=>{
+  const w={cash:85000,put:100000,owned:{ABC:{cost:20000,qty:2}}};
+  assert.deepEqual(profitBreakdown(w,180),{realized:50,open:-20});
+  assert.deepEqual(profitBreakdown({...w,cash:35000,put:50000},180),{realized:50,open:-20});
+  assert.deepEqual(profitBreakdown({cash:97000,put:100000,owned:{}},0),{realized:-30,open:0});
+});
+
+test('activity includes legacy records, filters local dates and protects spreadsheet cells',()=>{
+  const sale={at:new Date(2026,3,1,23,30).toISOString(),symbol:'ABC',text:'Sold Example, Inc.',qty:2,price:25,amount:5000,realized:-520,detail:'=1+2'};
+  const log=[sale,{...sale,text:'Bought Example',symbol:undefined},{...sale,text:'Added money'}];
+  assert.deepEqual(activityRows(log,false,'abc','Sold','2026-04-01','2026-04-01'),[sale]);
+  assert.equal(activityRows(log,false,'example').length,2);
+  assert.equal(activityRows(log,false,'','','2026-04-02').length,0);
+  assert.equal(activityRows(log,true).length,1);
+  assert.ok(activityCsv([sale]).includes(`"Sold Example, Inc.","ABC",2,25,50.00,-5.20,"'=1+2"`));
 });

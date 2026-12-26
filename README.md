@@ -229,6 +229,20 @@ three models across the same test dates. Market regimes use the median prior 13-
 log return of stocks with usable observations in today's universe. These tests cannot
 remove survivorship bias. Changing the backtest parameters does not train a new forecast.
 
+## Practice performance and activity
+
+Portfolio separates profit or loss from sales (realized) and remaining holdings (open).
+Sales use the average cost of the position and round the remaining basis to cents.
+The lifetime realized result includes older trades using cash plus remaining cost
+minus net deposits. Individual sale results and ticker search apply to new trades.
+Search older trades by company name. Manual dividends remain separate.
+
+Use Trade history in Portfolio or Deposits and withdrawals in Money to filter by
+description, direction and inclusive local dates. Download CSV exports every matching
+row, including those beyond the current page, with UTC timestamps and USD amounts.
+Cash change measures money moving through the practice wallet. A sale can increase
+cash even if it realizes a loss.
+
 ## Journal accounts and operations
 
 Local accounts use data/accounts.db by default. Set QUORUM_ACCOUNTS=0 to disable
@@ -240,7 +254,7 @@ original local workspace. Other devices on the same server check for updates eve
 30 seconds. On conflicting edits, download the unsaved copy before reloading.
 Account settings also provides JSON export and password-confirmed deletion.
 Demo payment sources and browser permissions stay on the device.
- Market research, model quotas and broker access are shared server resources.
+Market research, model quotas and broker access are shared server resources.
 Keep the live server on loopback. Journal login does not secure the rest of that server.
 Sessions expire in 12 hours. Generate a one-use recovery code under Profile and recovery
 and store it privately. For email verification and reset codes, configure QUORUM_SMTP_HOST,

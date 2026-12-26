@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type Source = { id: string; kind: 'debit' | 'credit' | 'bank'; name: string; number: string; fails?: string; balance?: number };
-export type Entry = { at: string; text: string; detail: string; amount: number };
+export type Entry = { at: string; text: string; detail: string; amount: number; symbol?: string; qty?: number; price?: number; realized?: number };
 export type Wallet = { cash: number; put: number; owned: Record<string, { qty: number; cost: number }>; sources: Source[]; log: Entry[] };
 
 // Stripe's published test numbers. They belong to nobody.
@@ -99,6 +99,10 @@ export function trade(side: 'buy' | 'sell', id: string, name: string, qty: numbe
     if (left * price < .01) delete owned[id];
     else owned[id] = { qty: left, cost: Math.round(old.cost * left / old.qty) };
   }
-  save({ ...state, owned, cash: state.cash + (side === 'buy' ? -c : c), log: [entry(`${side === 'buy' ? 'Bought' : 'Sold'} ${name}`, words, side === 'buy' ? -c : c), ...state.log] });
+  const amount = side === 'buy' ? -c : c;
+  const realized = side === 'sell' ? c - (old.cost - (owned[id]?.cost ?? 0)) : undefined;
+  const record = entry(`${side === 'buy' ? 'Bought' : 'Sold'} ${name}`, words, amount);
+  save({ ...state, owned, cash: state.cash + amount,
+    log: [{ ...record, symbol: id, qty, price, realized }, ...state.log] });
   return '';
 }

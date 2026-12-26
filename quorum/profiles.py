@@ -33,6 +33,10 @@ class Transaction(Data):
     detail: str = Field(max_length=500)
     at: str = Field(pattern=r"^\d{4}-\d\d-\d\dT[0-9:.]+Z$")
     amount: Money
+    symbol: Ticker | None = None
+    qty: float | None = Field(default=None, gt=0)
+    price: float | None = Field(default=None, gt=0)
+    realized: Money | None = None
 
 
 class Wallet(Data):
