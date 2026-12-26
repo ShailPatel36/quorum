@@ -1,5 +1,9 @@
 # Quorum Research Desk
 
+[Open the public Quorum website](https://shailpatel36.github.io/quorum/) to explore US companies, SEC reports and market charts without signing in.
+
+For the full research desk, practice portfolio, alerts and forecasts, run the Python server locally.
+
 Open **Start-Quorum.cmd** in Windows after extracting the ZIP. Install Python 3.10+ first.
 The launcher creates a virtual environment and installs the listed dependencies. Open the address
 printed in the terminal, normally http://localhost:8000. Keep that terminal open. For macOS or

@@ -14,8 +14,9 @@ from quorum.market import Alpaca
 
 class QuoteApiTests(unittest.IsolatedAsyncioTestCase):
     def make_engine(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        engine = Engine(Settings(data=Path(folder)))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        engine = Engine(Settings(data=Path(folder.name)))
         self.addCleanup(engine.db.close)
         return engine
 
