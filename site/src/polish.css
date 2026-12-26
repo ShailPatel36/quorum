@@ -65,3 +65,8 @@
   .exposure .briefing>.row{flex-wrap:wrap}
   .exposure .briefing .seg button{font-size:12px;padding:5px}
 }
+
+.demo-search{display:grid;grid-template-columns:1fr 2fr auto;align-items:end;gap:14px}
+.demo-search label{display:block;min-width:0}
+.demo-search input[type=search]{display:block;width:100%;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:12px;font:inherit;margin-top:6px}
+@media(max-width:800px){.demo-search{grid-template-columns:minmax(0,1fr)}}

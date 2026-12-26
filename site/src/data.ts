@@ -44,6 +44,8 @@ type Preview = { state: State; stocks: Stock[]; stock: Record<string, Detail>; n
 
 export const TRIES = ['competition', 'Item 1A', 'how much debt do they owe', 'is demand slowing'];
 export const ASKS = ['What are the main risks?', 'Who are its competitors?', 'How much debt does it have?', 'Is demand slowing?'];
+export const pages=typeof document!=='undefined' && document.documentElement.hasAttribute('data-pages');
+export const deskLink=(id='')=>pages ? '#research'+(id?'-'+encodeURIComponent(id):'') : id?'/?symbol='+encodeURIComponent(id):'/';
 export let preview: Preview | null = null;
 
 async function ask<T>(path: string, method = 'GET', send?: unknown): Promise<T> {
@@ -55,6 +57,12 @@ async function ask<T>(path: string, method = 'GET', send?: unknown): Promise<T> 
 
 let connected = false;
 export async function connect(): Promise<State> {
+  if(pages){
+    const response=await fetch('./preview.json');
+    if(!response.ok)throw Error('Sample data unavailable. Please reload.');
+    preview=await response.json() as Preview;
+    return preview.state;
+  }
   try {
     const s = await ask<State>('state');
     if (!s.cards) throw new Error();

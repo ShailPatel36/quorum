@@ -1,10 +1,10 @@
 import {refreshProfile,useProfile} from './sync';
 import {SyncWarning} from './account';
 import { Journal } from './lab';
-import { SearchShortcut } from './daily';
+import { SearchShortcut, DemoResearch } from './daily';
 import { StrictMode, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { connect, getCoins, getStocks, pct, preview, usd, type State, type Stock } from './data';
+import { deskLink, pages, connect, getCoins, getStocks, pct, preview, usd, type State, type Stock } from './data';
 import { Funds, Portfolio, TradeNotifications } from './money';
 import { Ask, Crypto, News, StockPage, Stocks } from './pages';
 import { Skyline } from './skyline';
@@ -21,7 +21,7 @@ const page = () => {
   return location.hash.slice(1) || 'dashboard';
 };
 function redirectLegacySearch() {
-  if (page() === 'search') location.replace('/' + location.search + '#advanced');
+  if (page() === 'search') location.replace(pages?'#research':'/' + location.search + '#advanced');
 }
 redirectLegacySearch();
 window.addEventListener('hashchange', redirectLegacySearch);
@@ -52,7 +52,7 @@ function Home({ stocks, state, dark }: { stocks: Stock[]; state: State; dark: bo
 
 function MarketStatus({ state }: { state?: State }) {
   if (!state) return null;
-  return <div className="market-status"><div className="row spread"><span><i className={state.sample || state.error || !state.quoted ? 'sample-dot' : ''} />{state.sample ? 'Demo workspace' : `Alpaca / ${(state.data_feed || 'iex').toUpperCase()}`}</span><span>{state.sample ? 'Invented companies & prices' : `${!state.forecast ? 'Preparing data' : state.open == null ? 'Market hours unavailable' : state.open ? 'Market open' : 'Market closed'} / Refreshes every ${state.refresh_seconds || 15}s`}</span></div>{state.sample && !state.public && <details><summary>Connect real market data</summary><p>Add your Alpaca paper API key and secret to the local <code>.env</code> file, then restart Quorum. Choose <code>ALPACA_DATA_FEED=iex</code> for the free IEX feed, or <code>sip</code> for a subscribed consolidated feed.</p><a href="https://app.alpaca.markets/paper/dashboard/overview" target="_blank" rel="noopener noreferrer">Get Alpaca API keys</a></details>}</div>;
+  return <div className="market-status"><div className="row spread"><span><i className={state.sample || state.error || !state.quoted ? 'sample-dot' : ''} />{state.sample ? 'Demo workspace' : `Alpaca / ${(state.data_feed || 'iex').toUpperCase()}`}</span><span>{state.sample ? 'Invented companies & prices' : `${!state.forecast ? 'Preparing data' : state.open == null ? 'Market hours unavailable' : state.open ? 'Market open' : 'Market closed'} / Refreshes every ${state.refresh_seconds || 15}s`}</span></div>{pages && <a href="./markets.html">Real company explorer ↗</a>}{state.sample && !state.public && <details><summary>Connect real market data</summary><p>Add your Alpaca paper API key and secret to the local <code>.env</code> file, then restart Quorum. Choose <code>ALPACA_DATA_FEED=iex</code> for the free IEX feed, or <code>sip</code> for a subscribed consolidated feed.</p><a href="https://app.alpaca.markets/paper/dashboard/overview" target="_blank" rel="noopener noreferrer">Get Alpaca API keys</a></details>}</div>;
 }
 
 function App() {
@@ -88,12 +88,13 @@ function App() {
   useLayoutEffect(() => {
     if (stocks.length) scrollTo(0, history.state?.scrollY || 0);
   }, [at, !!stocks.length]);
-  const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = stock || at.startsWith('stocks/') || at === 'crypto' ? 'stocks' : at;
-  const researchUrl = stock ? '/?symbol=' + encodeURIComponent(stock.symbol) : '/';
+  const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = pages && at.startsWith('research') ? 'research' : stock || at.startsWith('stocks/') || at === 'crypto' ? 'stocks' : at;
+  const researchUrl = deskLink(stock?.symbol);
   const heading = at.startsWith('journal') ? 'Research journal' : at === 'stocks/compare' ? 'Compare stocks' : at === 'crypto' ? 'Crypto' : at === 'stocks/accuracy' ? 'Forecast Accuracy' : stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1];
   useEffect(() => { document.title = heading ? heading + ' | Quorum' : 'Quorum'; }, [heading]);
   let body;
   if (!state || !stocks.length) body = <div className="page"><h1>{err ? 'Something is in the way' : state && !state.forecast ? state.status : 'Opening Quorum'}</h1>{state && !state.forecast && <div className="meter"><i style={{ width: state.done * 100 + '%' }} /></div>}<p className="lead" role="status">{err || (!state || state.forecast ? 'Loading the latest prices.' : 'Preparing weekly price history and forecasts.')}</p>{!err && <div className="skeleton" aria-hidden="true"><i/><i/><i/><i/></div>}</div>;
+  else if (pages && at.startsWith('research')) body=<DemoResearch stocks={stocks} state={state} symbol={at.slice(9)}/>;
   else if (state.accounts && (at==='journal'||at.startsWith('journal-'))) body=<Journal stocks={stocks} symbol={at.slice(8)}/>;
   else if (at === 'dashboard') body = <Dashboard stocks={stocks} state={state} />;
   else if (at === 'stocks/compare') body = <Compare stocks={stocks} state={state} />;

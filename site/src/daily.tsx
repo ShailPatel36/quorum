@@ -1,3 +1,4 @@
+import { deskLink, pages, preview } from './data';
 import { useEffect, useRef, useState } from 'react';
 import { COINS, big, coinsReady, pct, usd, type Facts, type State, type Stock } from './data';
 import { Change, Picker } from './ui';
@@ -45,6 +46,37 @@ export function Heatmap({stocks}:{stocks:Stock[]}) {
 }
 
 type Brief = { generated:boolean; warning?:string; points:{source:number;claim:string;quote:string}[];hits:{title:string;url?:string;published:string}[] };
+function sampleBrief(symbol:string,query:string):Brief{
+  const terms=[...new Set(query.toLowerCase().match(/[a-z0-9]{4,}/g)??[])];
+  const docs=preview?.news[symbol]?.items??[];
+  const ranked=docs.map(doc=>{
+    const text=(doc.title+' '+doc.text).toLowerCase();
+    return {doc,score:terms.filter(word=>text.includes(word)).length};
+  }).filter(row=>row.score>0).sort((a,b)=>b.score-a.score);
+  const hits=ranked.slice(0,5).map(row=>row.doc);
+  return {generated:false,hits,points:hits.map((doc,i)=>({source:i+1,claim:doc.title,quote:doc.text}))};
+}
+
+export function DemoResearch({stocks,state,symbol}:{stocks:Stock[];state:State;symbol:string}){
+  const stock=stocks.find(s=>s.symbol===symbol)??stocks[0];
+  const [question,edit]=useState(''),[query,run]=useState('');
+  const result=sampleBrief(stock.symbol,query);
+  const docs=preview?.news[stock.symbol]?.items||[];
+  const hits=query?result.hits:docs;
+  return <div className="page narrow">
+    <div className="row spread wrap"><h1>Research desk</h1><a href={'#stock-'+stock.symbol}>View {stock.symbol} ↗</a></div>
+    <form className="card demo-search" onSubmit={e=>{e.preventDefault();run(question.trim())}}>
+      <Picker stocks={stocks} id={stock.symbol} pick={id=>location.hash='research-'+id}/>
+      <label>Search sample news and filings<input type="search" value={question} placeholder="Revenue, competition, demand" onChange={e=>{edit(e.target.value);if(!e.target.value)run('')}}/></label>
+      <button className="btn">Search</button>
+    </form>
+    <p className="dim">This demo searches saved sample documents. Live sources and Gemini require the Python server.</p>
+    <h2>{stock.name}</h2>
+    {!hits.length && <p>No matching excerpts. Try another keyword.</p>}
+    {hits.map((hit,i)=><article className="headline" key={i}><small>{hit.published?.slice(0,10)}</small><h3>{hit.title}</h3><p>{docs.find(d=>d===hit)?.text}</p></article>)}
+  </div>
+}
+
 const questions = {
   'Market move':'What recent events are reported alongside share price changes? State whether a reason is directly reported. Separate facts from speculation.',
   'Earnings':'Summarize the latest earnings, revenue, profit and outlook with reporting periods.',
@@ -62,6 +94,7 @@ export function Briefing({stock,state}:{stock:Stock;state:State}) {
     if(!generate) set(undefined);
     const params={symbol:id,q:questions[question],kind:question==='Market move'||!state.filings?'news':'all'};
     try {
+      if(pages){set(sampleBrief(id,params.q));return}
       const res=await fetch('/api/brief'+(generate?'':'?'+new URLSearchParams(params)),{signal:ctrl.signal,...(generate?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)}:{})});
       if(!res.ok) throw Error();
       const data:Brief=await res.json();
@@ -71,7 +104,7 @@ export function Briefing({stock,state}:{stock:Stock;state:State}) {
   }
   useEffect(()=>{run(false,topic);return()=>pending.current?.abort();},[id,topic]);
   return <section className="deskpanel briefing">
-    <div className="row spread"><h2>{id} briefing</h2><a href={'/?symbol='+id}>Research ↗</a></div>
+    <div className="row spread"><h2>{id} briefing</h2><a href={deskLink(id)}>Research ↗</a></div>
     <div className="seg" style={{gridTemplateColumns:'repeat(3,1fr)'}}>{(Object.keys(questions) as Topic[]).map(q=><button key={q} aria-pressed={q===topic} onClick={()=>choose(q)}>{q}</button>)}</div>
     <p><b>{usd(stock.price)}</b> {stock.day != null && <Change v={stock.day} text={pct(stock.day,2)+' vs prior close'} />}</p>
     {busy && <p role="status">Checking sources…</p>}
@@ -146,6 +179,7 @@ export function ResearchComparison({symbols,state}:{symbols:string[];state:State
       if(controller.signal.aborted)break;
       const body={q:q.trim(),symbol,kind:state.filings?'all':'news'};
       try{
+        if(pages){set(old=>({...old,[symbol]:sampleBrief(symbol,body.q)}));continue}
         const r=await fetch('/api/brief'+(generate?'':'?'+new URLSearchParams(body)),{
           signal:controller.signal,...(generate?{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}:{})
         });

@@ -1,6 +1,8 @@
 # Quorum Research Desk
 
-[Open the public Quorum website](https://shailpatel36.github.io/quorum/) to explore US companies, SEC reports and market charts without signing in.
+[Open the public Quorum website](https://shailpatel36.github.io/quorum/) to try the dashboard, stock research, forecasts and practice portfolio with sample data.
+The [company explorer](https://shailpatel36.github.io/quorum/markets.html) has real US companies, SEC reports and market charts.
+To refresh the public dashboard, build the site and run `python export_preview.py --pages PATH` with a separate gh-pages worktree. Review the generated files before pushing that branch.
 
 For the full research desk, practice portfolio, alerts and forecasts, run the Python server locally.
 

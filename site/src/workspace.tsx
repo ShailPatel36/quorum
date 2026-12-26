@@ -1,3 +1,4 @@
+import { deskLink } from './data';
 import { headlineKey, headlineUpdate } from './analytics';
 import { queueSnapshot, useProfile } from './sync';
 import { portable } from './wallet';
@@ -338,7 +339,7 @@ function Headlines({ symbol }: { symbol: string }) {
     const timer = setInterval(refresh, 300000);
     return () => { active = false; clearInterval(timer); };
   }, [symbol]);
-  return <section className="deskpanel"><div className="row spread"><h2>{symbol} news</h2><a href={'/?symbol=' + symbol}>Research ↗</a></div>
+  return <section className="deskpanel"><div className="row spread"><h2>{symbol} news</h2><a href={deskLink(symbol)}>Research ↗</a></div>
     {error || (!items ? 'Loading headlines…' : !items.length ? 'No recent headlines.' : items.slice(0,3).map((item,i) =>
       <div className="headline" key={i}><small>{item.published?.slice(0,10)}</small>{/^https?:\/\//.test(item.url) ? <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a> : item.title}</div>))}
   </section>;
@@ -488,7 +489,7 @@ function Column({ stock: s, remove }: { stock: Stock; remove: () => void }) {
     }).map(([key,v]) => <div className="headline" key={key}><dt>{key}</dt><dd>{v ?? (facts || error ? '—' : '…')}</dd></div>)}</dl>
     {facts?.source && <a href={facts.source.url}>Filing · {facts.source.period}</a>}
     {error && <p>Could not load company data.</p>}
-    <p><a href={'/?symbol='+s.symbol}>Research {s.symbol} ↗</a></p>
+    <p><a href={deskLink(s.symbol)}>Research {s.symbol} ↗</a></p>
   </section>;
 }
 export function Compare({ stocks, state }: { stocks: Stock[]; state: State }) {

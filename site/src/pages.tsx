@@ -1,3 +1,4 @@
+import { deskLink } from './data';
 import { headlineKey, matchesHeadline } from './analytics';
 import { useWallet } from './wallet';
 import { Lab, Scorecard } from './lab';
@@ -52,7 +53,7 @@ export function StockPage({ stock, state }: { stock: Stock; state: State }) {
   const f = d?.facts;
   const facts: [string, string][] = d ? [...financials(f), ...(f?.value != null ? [['Company value', big(f.value)]] as [string, string][] : []), ...(f?.pe != null ? [['Price to earnings', String(f.pe)]] as [string, string][] : f?.loss ? [['Price to earnings', 'No profit']] as [string, string][] : []), ...(f?.growth != null ? [['Sales growth', pct(f.growth / 100, 0)]] as [string, string][] : []), ...(f?.margin != null ? [['Profit margin', f.margin + '%']] as [string, string][] : []), ['1-year low', usd(d.low)], ['1-year high', usd(d.high)], ['Usual weekly swing', d.swing + '%'], ...(f?.report ? [['Next report', day(f.report)]] as [string, string][] : [])] : [];
   return <div className="page"><div className="title"><Logo id={s.symbol} name={s.name} size={64} /><div><h1>{s.name}</h1><p className="dim">{s.symbol}{(s.sector ?? f?.sector) && `, ${s.sector ?? f?.sector}`}</p></div><div className="price"><b>{usd(s.price)}</b>{s.day != null && <Change v={s.day} text={`${pct(s.day)} vs prior close`} />}<small className="quote-time">{state.sample ? "Sample price" : s.price_source === "weekly_close" ? "Weekly close / live quote unavailable" : `${s.price_stale ? "Last trade" : "Latest trade"} / ${s.price_at ? new Date(s.price_at).toLocaleString() : "Time unavailable"}`}</small></div></div>
-    <div className="row wrap"><Actions stock={s} report={f?.report} />{state.accounts && <a href={"#journal-"+s.symbol}>Journal</a>}<a className="btn line-btn" href={"/?symbol=" + encodeURIComponent(s.symbol)}>Open research desk</a><a href="#stocks/accuracy">Forecast Accuracy</a></div>
+    <div className="row wrap"><Actions stock={s} report={f?.report} />{state.accounts && <a href={"#journal-"+s.symbol}>Journal</a>}<a className="btn line-btn" href={deskLink(s.symbol)}>Open research desk</a><a href="#stocks/accuracy">Forecast Accuracy</a></div>
     {err && <p className="problem">{err}</p>}
     <Chart stock={s} state={state} status={status} />
     {!preview && <Lab key={s.symbol} stock={s} sample={state.sample}/>}

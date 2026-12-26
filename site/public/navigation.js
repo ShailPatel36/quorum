@@ -1,6 +1,7 @@
 // Only traverse history when the preceding entry belongs to Quorum.
 (() => {
-  const isApp = url => url.origin === location.origin && ['/', '/index.html'].includes(url.pathname)
+  const pages=document.documentElement.hasAttribute('data-pages')
+  const isApp = url => pages ? url.origin===location.origin && url.pathname===location.pathname : url.origin === location.origin && ['/', '/index.html'].includes(url.pathname)
   const mark = back => history.replaceState({...history.state, quorumBack: back}, '')
   if (!history.state?.quorumBack) {
     let fromLink = false
@@ -21,7 +22,7 @@
         history.back()
       } else {
         const parent = /^#(stock-|stocks\/)/.test(location.hash) ? 'stocks' : 'dashboard'
-        location.replace('/index.html#' + parent)
+        location.replace((pages?'#':'/index.html#') + parent)
       }
       return
     }
@@ -29,7 +30,7 @@
     if (!link || link.target || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     const url = new URL(link.href)
     if (!isApp(url)) return
-    if (location.pathname === '/index.html')
+    if (pages || location.pathname === '/index.html')
       history.replaceState({...history.state, scrollY}, '')
     if (url.pathname !== location.pathname) {
       try { sessionStorage.setItem('quorum-next', url.href) } catch {}
@@ -75,11 +76,11 @@
   }
   function highlight() {
     const key = location.hash.slice(1)
-    const page = studio?'research':key==='stocks/accuracy'?key:key.startsWith('stock')?'stocks':key.startsWith('journal')?'journal':key||'dashboard'
+    const page = key.startsWith('research')?'research':studio?'research':key==='stocks/accuracy'?key:key.startsWith('stock')?'stocks':key.startsWith('journal')?'journal':key||'dashboard'
     for(const a of rail.querySelectorAll('[data-view]')){
       if(a.dataset.view===page)a.setAttribute('aria-current','page')
       else a.removeAttribute('aria-current')
-      if(a.dataset.view==='research')a.href=studio?'#desk':key.startsWith('stock-')?'/?symbol='+encodeURIComponent(key.slice(6)):'/'
+      if(a.dataset.view==='research')a.href=root.hasAttribute('data-pages')?'#research'+(key.startsWith('stock-')?'-'+encodeURIComponent(key.slice(6)):''):studio?'#desk':key.startsWith('stock-')?'/?symbol='+encodeURIComponent(key.slice(6)):'/'
     }
   }
   document.body.prepend(rail)
