@@ -1,5 +1,7 @@
 # Quorum Research Desk
 
+[Architecture, MCP tools, service configuration and deployment](ARCHITECTURE.md)
+
 [Open the public Quorum website](https://shailpatel36.github.io/quorum/) to try the dashboard, stock research, forecasts and practice portfolio with sample data.
 The [company explorer](https://shailpatel36.github.io/quorum/markets.html) has real US companies, SEC reports and market charts.
 To refresh the public dashboard, build the site and run `python export_preview.py --pages PATH` with a separate gh-pages worktree. Review the generated files before pushing that branch.

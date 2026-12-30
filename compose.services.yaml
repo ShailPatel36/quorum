@@ -1,0 +1,40 @@
+# Optional keyless server stack. Use alongside compose.yaml.
+services:
+  app:
+    environment:
+      QUORUM_REDIS_URL: redis://cache:6379/0
+      QUORUM_VECTOR_URL: postgresql://quorum:${VECTOR_PASSWORD:?Set VECTOR_PASSWORD}@vectors:5432/quorum
+      QUORUM_FORECAST_PROCESS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    depends_on:
+      cache:
+        condition: service_healthy
+      vectors:
+        condition: service_healthy
+    mem_limit: 2g
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  vectors:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: quorum
+      POSTGRES_DB: quorum
+      POSTGRES_PASSWORD: ${VECTOR_PASSWORD:?Set VECTOR_PASSWORD}
+    volumes:
+      - vector_data:/var/lib/postgresql/data
+      - ./init-vector.sql:/docker-entrypoint-initdb.d/01-vector.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U quorum -d quorum -Atc 'SELECT vector_dims(ARRAY[1,2]::vector)' | grep -qx 2"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+volumes:
+  vector_data:

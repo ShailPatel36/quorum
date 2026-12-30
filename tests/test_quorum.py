@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 import numpy as np
@@ -106,7 +106,11 @@ def alpaca(tmp_path, calls):
                 bars[s] = [dict(t=f"{monday - timedelta(weeks=300 - i)}T05:00:00Z", c=float(c), vw=float(c), v=5e6) for i, c in enumerate(p)]
             return httpx.Response(200, json=dict(bars=bars, next_page_token="x" if "page_token" not in q and len(wanted) > 50 else None))
         if path == "/v2/stocks/snapshots":
-            return httpx.Response(200, json={s: dict(latestTrade=dict(p=51.0, t="2026-12-22T20:00:00Z"), prevDailyBar=dict(c=50.0, t="2026-12-21T05:00:00Z")) for s in q["symbols"].split(",")})
+            now = datetime.now(timezone.utc)
+            return httpx.Response(200, json={s: dict(
+                latestTrade=dict(p=51.0, t=now.isoformat()),
+                prevDailyBar=dict(c=50.0, t=(now - timedelta(days=1)).isoformat()))
+                for s in q["symbols"].split(",")})
         if path == "/v2/clock":
             return httpx.Response(200, json=dict(is_open=False))
         if path == "/v1beta1/news":

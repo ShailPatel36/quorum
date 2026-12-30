@@ -1,4 +1,5 @@
 """Read-only stdio bridge to an existing local Quorum server."""
+import logging
 import os
 from typing import Annotated
 
@@ -52,4 +53,5 @@ async def search_sources(symbol: Symbol, question: Annotated[str, Field(min_leng
 
 
 if __name__ == "__main__":
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     server.run(transport="stdio")
