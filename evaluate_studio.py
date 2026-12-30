@@ -1,5 +1,6 @@
 """Small offline retrieval regression suite. One target passage per question."""
 import asyncio
+import math
 import statistics
 import time
 
@@ -38,7 +39,9 @@ async def main():
             ranks.append(rank)
         mrr = statistics.mean(1/r if r else 0 for r in ranks)
         recall = statistics.mean(0 < r <= 3 for r in ranks)
-        print(f"{mode:8}  MRR@5 {mrr:.3f}   Recall@3 {recall:.1%}   median {statistics.median(elapsed):.2f} ms")
+        ndcg = statistics.mean(1/math.log2(1+r) if r else 0 for r in ranks)
+        p95 = sorted(elapsed)[math.ceil(.95*len(elapsed))-1]
+        print(f"{mode:8}  nDCG@5 {ndcg:.3f}  p95 {p95:.2f}ms  MRR@5 {mrr:.3f}   Recall@3 {recall:.1%}   median {statistics.median(elapsed):.2f} ms")
 
 
 if __name__ == "__main__":

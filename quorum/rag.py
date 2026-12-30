@@ -242,8 +242,8 @@ class HybridIndex:
             trace.update(chunks=len(allowed), keyword=0, vector=0, overlap=0, reranked=0)
         if not allowed or not query.strip():
             return []
-        keyword = {i: r for r, i in enumerate(self._bm25(query, allowed)[:50], 1)}
-        vector = {i: r for r, i in enumerate(self._dense(query, allowed)[:50], 1)}
+        keyword = {} if mode == "vector" else {i: r for r, i in enumerate(self._bm25(query, allowed)[:50], 1)}
+        vector = {} if mode == "keyword" else {i: r for r, i in enumerate(self._dense(query, allowed)[:50], 1)}
         if trace is not None:
             trace.update(keyword=len(keyword), vector=len(vector), overlap=len(keyword.keys() & vector.keys()))
         weight = self.MEANING if weight is None else weight
@@ -255,6 +255,16 @@ class HybridIndex:
                 score *= 1 + .1 * math.exp(-age_days(self.chunks[i].published, now) / 30)
             scored.append((score, i))
         scored.sort(key=lambda x: (-x[0], x[1]))
+        # Syndicated copies should not crowd unique evidence out of the reranker.
+        if mode == "hybrid":
+            unique = {}
+            for score, i in scored:
+                chunk = self.chunks[i]
+                identity = (chunk.symbol, chunk.kind, " ".join(chunk.text.split()))
+                unique.setdefault(identity, (score, i))
+            if trace is not None:
+                trace["duplicates"] = len(scored) - len(unique)
+            scored = list(unique.values())
         judge = getattr(self.vectors, "judge", None)
         if judge and scored and mode == "hybrid":      # a second model rereads the best few and reorders them
             top = scored[:REREAD]
