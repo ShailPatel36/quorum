@@ -36,6 +36,11 @@ class Engine:
         self.s = settings
         self.market = market or (Sample() if settings.sample else Alpaca(settings))
         self.analysts = Analysts("" if self.market.sample else settings.finnhub_key)      # sample tickers are invented
+        self.quote_cache = None
+        if settings.redis_url:
+            from .quote_cache import QuoteCache
+            feed = "sample" if self.market.sample else settings.quote_feed
+            self.quote_cache = QuoteCache(settings.redis_url, feed, settings.quote_refresh_seconds)
         self.floor = settings.min_weekly_dollars
         self.names, self.symbols, self.rows, self.cards, self.quotes = {}, [], {}, {}, {}
         self.weeks, self.closes, self.dollars = [], None, None
@@ -135,7 +140,10 @@ class Engine:
 
     async def refresh_quotes(self):
         symbols = self.rows if self.market.sample else list(dict.fromkeys([*self.rows, "SPY", "QQQ", "DIA"]))
-        quotes = await self.market.quotes(symbols)
+        if self.quote_cache:
+            quotes = await self.quote_cache.fetch(symbols, self.market.quotes)
+        else:
+            quotes = await self.market.quotes(symbols)
         if self.rows and not self.rows.keys() & quotes.keys():
             raise RuntimeError("No trades returned by the market feed")
         # Some stocks almost never trade on IEX, so their latest trade there can be years old.
