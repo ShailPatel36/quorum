@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 
 from . import forecast
+from .jobs import forecast_job
 from .analysts import Analysts
 from .cases import Cases
 from .gemini import Gemini, ModelProblem
@@ -91,7 +92,7 @@ class Engine:
         if len(weeks) < 80:
             raise RuntimeError("Not enough price history came back to make forecasts")
         self.status = "Testing the forecasts against the past"
-        rows, cards = await asyncio.to_thread(self._forecast, symbols, closes, dollars)
+        rows, cards = await forecast_job(self.s.forecast_process, self.floor, symbols, closes, dollars)
         rows = {s: r for s, r in rows.items() if s in names}      # drops companies that have stopped trading
         self.names, self.symbols, self.weeks, self.closes, self.dollars = names, symbols, weeks, closes, dollars
         self.rows, self.cards = rows, cards
@@ -130,17 +131,6 @@ class Engine:
         np.savez_compressed(pending, stamp=self._stamp(), symbols=np.array(symbols), weeks=np.array(got[0]),
                             closes=got[1], dollars=got[2])
         pending.replace(self.cache)
-
-    def _forecast(self, symbols, closes, dollars):
-        with np.errstate(divide="ignore", invalid="ignore"):
-            logs = np.log(closes)
-        rows, cards = {}, {}
-        for h, weeks in forecast.HORIZONS.items():
-            fit, card = forecast.train(logs, dollars, weeks, self.floor)
-            cards[h] = card
-            for c, f in forecast.predict(fit, card["method"], logs, dollars, weeks, self.floor).items():
-                rows.setdefault(symbols[c], {})[h] = f
-        return {s: r for s, r in rows.items() if len(r) == len(forecast.HORIZONS)}, cards
 
     async def refresh_quotes(self):
         symbols = self.rows if self.market.sample else list(dict.fromkeys([*self.rows, "SPY", "QQQ", "DIA"]))

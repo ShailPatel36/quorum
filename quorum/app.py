@@ -51,8 +51,13 @@ def create(engine):
     @asynccontextmanager
     async def life(app):
         task = asyncio.create_task(engine.run())
-        yield
-        task.cancel()
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            if getattr(engine, "quote_cache", None):
+                await engine.quote_cache.client.aclose()
 
     app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
     mount_market(app, engine)
