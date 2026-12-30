@@ -70,3 +70,23 @@
 .demo-search label{display:block;min-width:0}
 .demo-search input[type=search]{display:block;width:100%;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:12px;font:inherit;margin-top:6px}
 @media(max-width:800px){.demo-search{grid-template-columns:minmax(0,1fr)}}
+
+.real .tv{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card);margin-block:16px}
+.real .tv>div:first-child{height:var(--tall)}
+.real .credit{padding:8px 14px;font-size:13px;margin:0}
+.real .deskgrid>*{min-width:0}
+.real-list{list-style:none;padding:0;margin:12px 0}
+.real-list li,.real-list a{display:flex;gap:10px;align-items:center;min-width:0}
+.real-list li{padding:12px 0;border-top:1px solid var(--line)}
+.real-list a{flex:1;text-decoration:none}
+.real-list a span{min-width:0}
+.real-list small{display:block;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.real-list .end{flex:none}
+.real .star-real{font-size:24px;min-width:36px;text-decoration:none}
+.real .star-real[aria-pressed=true]{color:var(--good)}
+.real-search{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.real-search label{min-width:0}
+.real-search input,.real-search select{display:block;margin-top:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:14px;border-radius:14px;width:100%;font:inherit}
+.real h1{overflow-wrap:anywhere}
+.real>.row>div{min-width:0}
+@media(max-width:650px){.real-search{grid-template-columns:1fr}.real .deskpanel{padding:14px}.real-list li{gap:5px}.real-list small{font-size:12px}}

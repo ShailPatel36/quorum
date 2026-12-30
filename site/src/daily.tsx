@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COINS, big, coinsReady, pct, usd, type Facts, type State, type Stock } from './data';
 import { Change, Picker } from './ui';
 
-export function SearchShortcut({stocks}:{stocks:Stock[]}) {
+export function SearchShortcut({stocks}:{stocks:Pick<Stock,'symbol'|'name'>[]}) {
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const open = (e:KeyboardEvent) => {

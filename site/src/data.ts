@@ -128,10 +128,10 @@ export async function getCoins(sample: boolean) {
 export const coinsReady = (sample: boolean) => sample || coinsLive;
 
 /** Companies that fit what was typed: the exact ticker first, then tickers, then names. */
-export function match(stocks: Stock[], text: string): Stock[] {
+export function match<T extends Pick<Stock,"symbol"|"name">>(stocks: T[], text: string): T[] {
   const t = text.trim().toLowerCase();
   if (!t) return stocks;
-  const place = (s: Stock) => { const id = s.symbol.toLowerCase(), n = s.name.toLowerCase(); return id === t ? 0 : n.startsWith(t) ? 1 : id.startsWith(t) ? 2 : n.includes(' ' + t) ? 3 : n.includes(t) ? 4 : 9; };
+  const place = (s: T) => { const id = s.symbol.toLowerCase(), n = s.name.toLowerCase(); return id === t ? 0 : n.startsWith(t) ? 1 : id.startsWith(t) ? 2 : n.includes(' ' + t) ? 3 : n.includes(t) ? 4 : 9; };
   return stocks.map(s => [place(s), s] as const).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 

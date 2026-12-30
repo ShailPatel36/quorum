@@ -1,5 +1,6 @@
+import { Live } from './Live';
 // The public site. Company figures come from the SEC, and live prices only ever appear inside TradingView's own widgets.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { big, longDay, match, sourceName, type Stock } from './data';
 import { Skyline } from './open-skyline';
@@ -28,14 +29,6 @@ const gain = (v: number) => (Math.abs(v) < .05 ? '' : v > 0 ? '+' : '−') + Mat
 const Growth = ({ v }: { v: number | null }) => v == null ? <span className="dim">Not known</span> : <Pill v={Math.abs(v) < .05 ? 0 : v} text={gain(v)} />;
 /** The city and the search box were made for stocks: height comes from `traded` and color from `day`. Here they are sales and growth. */
 const asRow = (c: Company): Row => ({ ...c, traded: c.sales, day: c.growth == null ? null : c.growth / 100 * .15 }) as unknown as Row;
-
-/** One TradingView widget. Their terms ask for the credit line to stay. */
-function Live({ kind, set, tall, dark, label, href = 'https://www.tradingview.com/' }: { kind: string; set: object; tall: number; dark: boolean; label: string; href?: string }) {
-  const box = useRef<HTMLDivElement>(null), config = JSON.stringify({ ...set, width: '100%', height: tall, locale: 'en', colorTheme: dark ? 'dark' : 'light', theme: dark ? 'dark' : 'light', isTransparent: false });
-  useEffect(() => { const el = box.current!, wait = setTimeout(() => { const at = document.createElement('div'), s = document.createElement('script'); at.className = 'tradingview-widget-container__widget'; s.src = `https://s3.tradingview.com/external-embedding/embed-widget-${kind}.js`; s.async = true; s.textContent = config; el.append(at, s); }, 0);
-    return () => { clearTimeout(wait); el.textContent = ''; }; }, [kind, config]);
-  return <div className="tv" role="region" aria-label={label} style={{ '--tall': tall + 'px' } as React.CSSProperties}><div className="tradingview-widget-container" ref={box} /><p className="credit"><a href={href} target="_blank" rel="noopener noreferrer nofollow">{label} by TradingView</a></p></div>;
-}
 
 const STEPS: [string, string, number, number][] = [['20% or more', 'bad', -9e9, -20], ['10 to 20%', 'bad', -20, -10], ['5 to 10%', 'bad', -10, -5], ['Under 5%', 'bad', -5, 0], ['Under 5%', 'good', 0, 5], ['5 to 10%', 'good', 5, 10], ['10 to 20%', 'good', 10, 20], ['20% or more', 'good', 20, 9e9]];
 function Top({ title, list }: { title: string; list: Row[] }) {
