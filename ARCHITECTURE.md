@@ -1,6 +1,6 @@
 # Quorum server architecture
 
-GitHub Pages serves the static sample. Run the Python server for connected features.
+Cloudflare Pages serves the public dashboard and static practice workspace. Run the Python server for connected features.
 Install optional dependencies with `python -m pip install -r requirements-services.txt`.
 The original in-memory and SQLite defaults work without extra infrastructure.
 

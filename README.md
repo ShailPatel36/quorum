@@ -2,9 +2,11 @@
 
 [Architecture, MCP tools, service configuration and deployment](ARCHITECTURE.md)
 
-[Open the public Quorum website](https://shailpatel36.github.io/quorum/) for US stock search, TradingView market widgets and a dated SEC financial snapshot. Quotes can be delayed. The [practice workspace](https://shailpatel36.github.io/quorum/?practice=1#dashboard) uses invented prices and companies for simulated trades and forecasts.
-The [company explorer](https://shailpatel36.github.io/quorum/markets.html) has real US companies, SEC reports and market charts.
-To refresh the public dashboard, build the site and run `python export_preview.py --pages PATH` with a separate gh-pages worktree. Review the generated files before pushing that branch.
+[Open the public Quorum website](https://quorum-finance.pages.dev/) for US stock search, TradingView market widgets and a dated SEC financial snapshot. Quotes can be delayed. The [practice workspace](https://quorum-finance.pages.dev/?practice=1#dashboard) uses invented prices and companies for simulated trades and forecasts.
+The [company explorer](https://quorum-finance.pages.dev/markets.html) has real US companies, SEC reports and market charts.
+[Hybrid search](https://quorum-finance.pages.dev/#research-hybrid) displays saved SEC results for 30 companies and six questions.
+
+To refresh Cloudflare Pages, build the site and run `python export_preview.py --pages PATH` with a separate gh-pages worktree. Copy only the public HTML, referenced assets, fonts, license, theme, navigation, manifest, icon, company and sample JSON, and search files to a clean staging directory. Review the files and run `wrangler pages deploy STAGING_DIRECTORY --project-name quorum-finance --branch main`. Never upload the repository root.
 
 For the full research desk, practice portfolio, alerts and forecasts, run the Python server locally.
 
