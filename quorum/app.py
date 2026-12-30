@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from .config import ROOT, from_env
 from .engine import Engine
+from .metrics import Metrics
 from .backtest import mount_backtest
 from .accounts import mount_accounts
 from .streaming import mount_market
@@ -65,6 +66,7 @@ def create(engine):
 
     accounts = engine.s.accounts and (not public or bool(engine.s.database_url))
     logins, writes = Rate(10), Rate(40)
+    metrics = Metrics()
     counters = {"requests": 0, "errors": 0, "slow": 0}
 
     @app.middleware("http")
@@ -98,6 +100,7 @@ def create(engine):
             counters["errors"] += 1
             raise
         elapsed = time.monotonic()-started
+        metrics.observe(elapsed)
         counters["slow"] += int(elapsed > 2)
         counters["errors"] += int(response.status_code >= 500)
         response.headers.update(SAFE)
@@ -118,6 +121,11 @@ def create(engine):
     mount_backtest(app, engine, known)
     if accounts:
         mount_accounts(app,engine.s)
+
+    if not public:
+        @app.get("/metrics")
+        async def scrape():
+            return Response(metrics.render(engine, counters), media_type="text/plain; version=0.0.4")
 
     @app.get("/api/health")
     async def health():
