@@ -64,6 +64,7 @@ class Settings:
     smtp_from: str = ""
     smtp_user: str = field(default="",repr=False)
     smtp_password: str = field(default="",repr=False)
+    vector_url: str = field(default="", repr=False)
     redis_url: str = field(default="", repr=False)
     database_url: str = field(default="", repr=False)
 
@@ -88,7 +89,7 @@ def from_env():
     database = get("QUORUM_DATABASE_URL") if accounts else ""
     if accounts and public and not database:
         raise ValueError("Hosted accounts require QUORUM_DATABASE_URL")
-    return Settings(redis_url=get("QUORUM_REDIS_URL"), smtp_host=get("QUORUM_SMTP_HOST") if accounts else "",
+    return Settings(vector_url=get("QUORUM_VECTOR_URL"), redis_url=get("QUORUM_REDIS_URL"), smtp_host=get("QUORUM_SMTP_HOST") if accounts else "",
                     smtp_port=int(get("QUORUM_SMTP_PORT","465")) if accounts else 465,
                     smtp_from=get("QUORUM_SMTP_FROM") if accounts else "",
                     smtp_user=get("QUORUM_SMTP_USER") if accounts else "",

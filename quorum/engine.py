@@ -46,6 +46,10 @@ class Engine:
         self.weeks, self.closes, self.dollars = [], None, None
         self.sources, self.source_locks = {}, {}
         self.coin_prices, self.coins_at = {}, None
+        self.vector_store = None
+        if settings.vector_url:
+            from .vector_store import VectorStore
+            self.vector_store = VectorStore(settings.vector_url, settings.embeddings)
         self.index = HybridIndex(settings.embeddings)
         self.status, self.done, self.error, self.open, self.quoted = "Starting", 0.0, "", None, None
         settings.data.mkdir(exist_ok=True)
@@ -315,7 +319,7 @@ class Engine:
                     docs, note = await self.market.documents(symbol)
                 stamp, index = now, None
             if build and index is None:
-                index = HybridIndex(self.s.embeddings, self.index)
+                index = HybridIndex(self.s.embeddings, self.index, store=self.vector_store)
                 await asyncio.to_thread(index.build, docs)
             self.sources.pop(key, None)
             self.sources[key] = stamp, index, docs, note

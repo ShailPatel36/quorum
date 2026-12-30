@@ -165,7 +165,8 @@ def _vectors(embeddings):
 class HybridIndex:
     K1, B, RRF, MEANING = 1.4, 0.7, 60, .6         # MEANING: weight of the vectors next to the words
 
-    def __init__(self, embeddings="local", previous=None):
+    def __init__(self, embeddings="local", previous=None, store=None):
+        self.store = store
         # The models take a moment to load, so a rebuilt index reuses them.
         self.vectors = previous.vectors if previous else _vectors(embeddings)
         self.chunks, self.by_id = [], {}
@@ -178,7 +179,11 @@ class HybridIndex:
             return
         texts = [f"{c.title}. {c.text}" for c in self.chunks]
         new = [i for i, c in enumerate(self.chunks) if c.id not in self.known]
-        vectors = self.vectors.fit([texts[i] for i in new]) if new else []
+        if self.store:
+            new = list(range(len(texts)))
+            self.keys, vectors = self.store.embed(texts, self.vectors.fit)
+        else:
+            vectors = self.vectors.fit([texts[i] for i in new]) if new else []
         known = {self.chunks[i].id: (Counter(tokens(texts[i])), v) for i, v in zip(new, vectors)}
         self.known = {c.id: known.get(c.id) or self.known[c.id] for c in self.chunks}
         self.tf = [self.known[c.id][0] for c in self.chunks]
@@ -217,7 +222,12 @@ class HybridIndex:
         pages = self._pages({t for ts in said.values() for t in ts}, allowed)
         rare = [w for w, ts in said.items() if not ts or any(pages[t] <= COMMON * len(allowed) for t in ts)]
         # Each chunk is as close as its closest window.
-        scores = np.maximum.reduceat(self.matrix @ self.vectors.query(" ".join(rare) or query), self.starts)
+        vector = self.vectors.query(" ".join(rare) or query)
+        if self.store:
+            matches = self.store.scores([self.keys[i] for i in allowed], vector)
+            scores = {i: matches[self.keys[i]] for i in allowed}
+        else:
+            scores = np.maximum.reduceat(self.matrix @ vector, self.starts)
         return sorted((i for i in allowed if scores[i] > self.vectors.floor), key=lambda i: (-scores[i], i))
 
     def search(self, query, symbol=None, limit=6, mode="hybrid", before=None, *, kind=None,
