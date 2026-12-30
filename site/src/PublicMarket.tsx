@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { big, longDay, match, pages } from './data';
+import { big, longDay, match, pages, sourceName } from './data';
 import { Logo, Picker } from './ui';
 import { Live } from './Live';
 
@@ -59,7 +59,9 @@ export function PublicMarket({directory,at,dark}:{directory:Directory;at:string;
   const summary=<small className="dim">SEC snapshot from {longDay(read)} · {companies.length} companies</small>;
   const chartLink=(item:Listing)=>'https://www.tradingview.com/symbols/'+item.chart.replace(':','-')+'/';
   let body;
-  if(at==='stocks'){
+  if(at==='research-hybrid'||at.startsWith('research-hybrid-')){
+    body=<ReportSearch companies={companies} initial={at.slice('research-hybrid-'.length)}/>;
+  }else if(at==='stocks'){
     const ordered=[...popular,...companies.filter(x=>!featured.includes(x.symbol))];
     const results=match(ordered.filter(x=>!group||x.group===group),query);
     body=<><h1>Stocks</h1><div className="real-search">
@@ -75,6 +77,7 @@ export function PublicMarket({directory,at,dark}:{directory:Directory;at:string;
     if(!c)return <div className="page"><h1>Company unavailable</h1>{picker}<a href="#stocks">All stocks</a></div>;
     body=<><div className="row spread wrap"><div>{research && <h2>Research desk</h2>}<h1>{c.name}</h1><b>{c.symbol} · {c.group}</b> {toggle(c)}</div>{picker}</div>
       <div className="row wrap"><a className="btn" href={(research?'#stock-':'#research-')+c.symbol}>{research?'Stock chart':'Research filings'}</a>
+        <a className="btn line-btn" href={'#research-hybrid-'+c.symbol}>Hybrid search</a>
         <a href={chartLink(c)} target="_blank" rel="noreferrer">Open {c.symbol} on TradingView ↗</a></div>
       {!research && <Live kind="advanced-chart" tall={innerWidth<760?420:500} dark={dark} label={c.symbol+' chart'} href={chartLink(c)}
         set={{symbol:c.chart,interval:'D',range:'12M',style:'3',hide_side_toolbar:true,allow_symbol_change:false,save_image:false,timezone:'America/New_York'}}/>}
@@ -84,7 +87,7 @@ export function PublicMarket({directory,at,dark}:{directory:Directory;at:string;
       <h2>Company news</h2><Live kind="timeline" dark={dark} tall={460} label={c.symbol+' news'} href={chartLink(c)} set={{feedMode:'symbol',symbol:c.chart,displayMode:'regular'}}/></>;
   }else{
     const selected=saved.length?saved:popular;
-    body=<><div className="row spread wrap"><div>{summary}<h1>Dashboard</h1></div>{picker}</div>
+    body=<><div className="row spread wrap"><div>{summary}<h1>Dashboard</h1></div><a className="btn" href="#research-hybrid">Hybrid search</a>{picker}</div>
       <div className="row wrap">{popular.slice(0,7).map(x=><a key={x.symbol} className="tune" href={'#stock-'+x.symbol}>{x.symbol}</a>)}</div>
       <div className="deskgrid">
         <section><h2>Market overview</h2><Live kind="market-overview" dark={dark} tall={525} label="Market prices" set={{dateRange:'1M',showChart:true,showSymbolLogo:true,tabs:[{title:saved.length?'Watchlist':'Stocks',symbols:selected.slice(0,10).map(x=>({s:x.chart,d:x.symbol}))},{title:'Funds',symbols:[{s:'AMEX:SPY'},{s:'NASDAQ:QQQ'},{s:'AMEX:DIA'}]}]}}/></section>
@@ -96,4 +99,63 @@ export function PublicMarket({directory,at,dark}:{directory:Directory;at:string;
   }
   return <div className="page dashboard real">{failed && <p role="alert">Watchlist changes will last until reload.</p>}{body}
     {at!=='dashboard' && summary}</div>;
+}
+
+type Catalog = {asks:string[];companies:string[]};
+type Ranking = [number,number|null,number|null][];
+type Reports = {hits:{title:string;text:string;url:string;published:string}[];
+  asked:Record<'keyword'|'vector'|'hybrid',Ranking>[]};
+
+function ReportSearch({companies,initial}:{companies:Listing[];initial:string}){
+  const [index,setIndex]=useState<Catalog>(), [reports,setReports]=useState<Reports>();
+  const [id,select]=useState(initial), [question,ask]=useState(0);
+  const [mode,choose]=useState<'hybrid'|'keyword'|'vector'>('hybrid');
+  const [failed,fail]=useState(false);
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    async function load(){
+      fail(false);setReports(undefined);
+      const get=async (file:string)=>{
+        const response=await fetch('./search/'+file+'.json',{signal:ctrl.signal});
+        if(!response.ok)throw Error();
+        return response.json();
+      };
+      const catalog:Catalog=index??await get('index');
+      if(ctrl.signal.aborted)return;
+      if(!index){setIndex(catalog);return}
+      if(!id){select(catalog.companies[0]);return}
+      if(!catalog.companies.includes(id))return;
+      const result=await get(id);
+      if(!ctrl.signal.aborted)setReports(result);
+    }
+    load().catch(()=>{if(!ctrl.signal.aborted)fail(true)});
+    return ()=>ctrl.abort();
+  },[id,index]);
+  const rows=reports?.asked[question]?.[mode];
+  return <>
+    <h1>Hybrid search</h1>
+    <p>Explore ranked passages from SEC filings. Hybrid search combines keyword and semantic matches.</p>
+    <p className="dim">Saved results for {index?.companies.length??'…'} companies and {index?.asks.length??'…'} questions. Custom questions require the local server.</p>
+    {index && <div className="real-search">
+      <label>Company<select value={id} onChange={e=>{setReports(undefined);select(e.target.value)}}>
+        {!index.companies.includes(id) && <option value={id} disabled>Choose a company</option>}
+        {index.companies.map(symbol=><option key={symbol} value={symbol}>{symbol} · {companies.find(c=>c.symbol===symbol)?.name}</option>)}
+      </select></label>
+      <label>Question<select value={question} onChange={e=>ask(Number(e.target.value))}>
+        {index.asks.map((q,i)=><option key={q} value={i}>{q}</option>)}
+      </select></label>
+    </div>}
+    <div className="row wrap">{(['hybrid','keyword','vector'] as const).map(m=><button key={m} className={mode===m?'btn':'btn line-btn'} aria-pressed={mode===m} onClick={()=>choose(m)}>{{hybrid:'Hybrid',keyword:'Keyword',vector:'Semantic'}[m]}</button>)}</div>
+    {failed?<p role="alert">Reports could not load. <button className="textbtn" onClick={()=>location.reload()}>Reload</button></p>:
+      index && id && !index.companies.includes(id)?<p>No saved search for {id}. Choose another company above.</p>:
+      !rows?<p role="status">Loading reports…</p>:!rows.length?<p>No matches for this question.</p>:
+      rows.slice(0,5).map(([n,words,meaning],i)=>{
+        const hit=reports!.hits[n];
+        return <section className="deskpanel" key={n}>
+          <small>{id} · Result {i+1} · {hit.published} {mode==='hybrid' && ' · Keyword rank '+(words??'—')+' · Semantic rank '+(meaning??'—')}</small>
+          <h2><a href={hit.url} target="_blank" rel="noreferrer">{sourceName(hit.title)} ↗</a></h2>
+          <p>{hit.text}</p>
+        </section>
+      })}
+  </>;
 }

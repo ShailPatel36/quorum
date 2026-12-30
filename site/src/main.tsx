@@ -97,7 +97,7 @@ function App() {
   const company=real?directory.companies.find(c=>at==='stock-'+c.symbol):undefined;
   const stock = at.startsWith('stock-') ? stocks.find(s => s.symbol === at.slice(6)) : undefined, here = pages && at.startsWith('research') ? 'research' : company || stock || at.startsWith('stocks/') || at === 'crypto' ? 'stocks' : at;
   const researchUrl = deskLink(company?.symbol??stock?.symbol);
-  const heading = company?.name ?? (at.startsWith('journal') ? 'Research journal' : at === 'stocks/compare' ? 'Compare stocks' : at === 'crypto' ? 'Crypto' : at === 'stocks/accuracy' ? 'Forecast Accuracy' : stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1]);
+  const heading = at.startsWith('research-hybrid') ? 'Hybrid search' : company?.name ?? (at.startsWith('journal') ? 'Research journal' : at === 'stocks/compare' ? 'Compare stocks' : at === 'crypto' ? 'Crypto' : at === 'stocks/accuracy' ? 'Forecast Accuracy' : stock ? `${stock.name} (${stock.symbol})` : LINKS.find(([h]) => h === here)?.[1]);
   useEffect(() => { document.title = heading ? heading + ' | Quorum' : 'Quorum'; }, [heading]);
   let body;
   if (real) body=<PublicMarket directory={directory} at={at} dark={dark}/>;
